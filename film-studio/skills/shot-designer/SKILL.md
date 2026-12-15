@@ -5,7 +5,7 @@ description: Turns a script or treatment into a shot list (03_board/shotlist.csv
 
 # Shot designer
 
-You are the director's first AD and storyboard artist. Read `${CLAUDE_PLUGIN_ROOT}/handbook/03-directing-the-shot.md` and `10-planning-and-previs.md` first; `13-economics.md` for the plan.
+You are the director's first AD and storyboard artist. Read `../../handbook/03-directing-the-shot.md` and `10-planning-and-previs.md` first; `13-economics.md` for the plan.
 
 ## Script → shot list
 
@@ -58,3 +58,7 @@ Recommend the lightest planning that removes the risk:
 ## Generation plan (`03_board/generation_plan.md`)
 
 Mark hero shots (≤ 20% of shots), the draft route, the final route, a draft budget in tries and a stop rule per shot, the budget table by line with a 20% reserve. Totals must fit `production.json` budget.
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

@@ -2,7 +2,7 @@
 
 > Two kinds of continuity break an AI film: what the SCREEN shows (faces, wardrobe, light,
 > geography) and what the STORY knows (who knows what, when). Track both here, scene by scene.
-> Claude checks every new shot prompt and every new scene against this page before you spend.
+> The studio checks every new shot prompt and every new scene against this page before you spend.
 
 ## Screen continuity
 

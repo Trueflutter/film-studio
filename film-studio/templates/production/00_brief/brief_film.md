@@ -1,7 +1,7 @@
 # Brief: {{title}}
 
 > One page. If it doesn't fit on one page you don't yet know what you're making.
-> Write it yourself first; then ask Claude to interrogate it (story-engine skill), not to write it.
+> Write it yourself first; then ask The studio to interrogate it (story-engine skill), not to write it.
 
 **Format:** {{format}} · {{aspect}} · target {{duration}}s · {{date}}
 

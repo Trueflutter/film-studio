@@ -53,37 +53,11 @@ A premium final is justified when **all three** are true:
 2. the shot **needs** the resolution: a close-up face, a held shot over about 3 seconds, a hero product shot, a big-screen deliverable, or a client master;
 3. no cheaper path gets there: upscaling the locked draft (roughly $0.08/s for a video upscale, reported Sep 2026) doesn't hold up on the face or texture.
 
-## Linked drafts vs re-rolls (this matters)
+## Test versus final
 
-Not every "cheap version" predicts the expensive one.
+A 480p test can prove framing. It may miss a lip or eye defect. Keep any useful original. The CLI does not promote drafts. Use a new generation only with explicit budget for a different take. Prefer editing the approved take for timing.
 
-| Mechanism | Does the draft predict the final? |
-|---|---|
-| **Seedance 2.5 Draft Mode** (launched 22 Sep 2026): a `draft` render at 480p returns a task id; the final is rendered *from that task* at 1080p, reusing prompt, references, seed, duration, ratio and audio | **Yes** for composition, camera and motion. Local textures, small text and crowd counts can still change. Re-check faces and text on the final. The draft id is valid for 7 days (reported). Mechanism verified in ByteDance's SDK, Sep 2026 |
-| **MiniMax H3 "Regenerate to 2K"**: re-renders the chosen 768p take at 2K | Yes, by construction (it's conditioned on the take) (verified Sep 2026) |
-| **Upscaling a locked take** (Topaz and similar) | Yes: it *is* the take, sharper. Least creative setting on faces. |
-| **Cheap tier vs premium tier of a different model** (Veo Fast/Lite vs Veo, Kling Standard vs Pro, Runway Turbo vs full) | **No.** Different model or mode = a different sample. A re-roll, not a draft. |
-| **Same prompt and seed at a higher resolution** | **No.** A different resolution means different noise; the composition changes. |
-
-Seedance 2.0 does not have Draft Mode (the API rejects the parameter). As of 24 Sep 2026 fal exposed no draft flag for Seedance; BytePlus ModelArk, Higgsfield and Runway ("Enhance Draft") do (reported). Where no linked draft exists, use the other predictive paths: lock composition with a still first, draft motion on a cheap engine, then either upscale the locked take or render the final from the same start frame and accept that it is a new roll (budget 1-3 attempts).
-
-### The Seedance 2.5 flow in the studio
-
-```
-# 1. drafts (480p, cheap): change one variable between them
-film gen S03 --via ark --model <seedance-2.5 model id> --prompt-file 04_shots/S03/prompt_v2.md \
-  --image 04_shots/S03/start_v2.png --image 02_design/characters/maya/refs/face_34.png \
-  --duration 5 --draft --count 2      # start frame first (pins the shot), identity reference second
-
-# 2. review and lock
-film dailies
-film take rate S03_t004 select --note "the hesitation before she turns the phone over"
-
-# 3. promote the locked draft to the 1080p final (inherits prompt, refs, seed, duration)
-film gen S03 --via ark --from-draft S03_t004
-```
-
-The final is logged as stage `final` with a note `from S03_t004`, so `film cost` knows it was earned.
+Run film cost --check before each batch. It includes pending reservations. Logged costs are estimates until checked against the provider. Reconcile failed, ambiguous or legacy jobs against the provider before removing a reservation. Never remove an active job to free budget.
 
 ## The numbers that matter
 

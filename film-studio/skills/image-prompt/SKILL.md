@@ -1,6 +1,6 @@
 ---
 name: image-prompt
-description: Use when the user wants a realistic image of a person, character, presenter, product shot, location or start frame for a video; asks for a portrait, headshot, character, "make an image", "a still", a thumbnail or a keyframe; wants to fix an image that looks AI, waxy, glossy or fake; or wants a character kept the same across scenes or outfits. Also when they ask to connect or set up ChatGPT image generation.
+description: Use when the user wants a realistic image of a person, character, presenter, product shot, location or start frame for a video; asks for a portrait, headshot, character, "make an image", "a still", a thumbnail or a keyframe; wants to fix an image that looks AI, waxy, glossy or fake; or wants a character kept the same across scenes or outfits.
 ---
 
 # Image prompt: believable pictures with GPT Image 2.6
@@ -26,19 +26,9 @@ Never write: "not a render", "not AI", "8K", "masterpiece", "hyper-realistic", "
 
 Save the prompt to `<project>/images/<subject>/prompt.txt`.
 
-## 2. Make a batch, show one board
+## 2. Generate through EvoLink
 
-**Route A: ChatGPT (default for exploring).** Free on the user's ChatGPT plan, about 1024×1536, 1 to 2 minutes for 4 images in parallel:
-
-```bash
-python3 <skill>/scripts/images.py gen <project>/images/<subject>/prompt.txt <project>/images/<subject> --count 4 --shape portrait --title "<subject>"
-```
-
-It opens `board.html` with all four. If `check` fails, run the setup in `reference/setup-chatgpt.md`.
-
-**Route B: Aristotto (the master for video).** When the picture will be animated or shown large: the newest GPT Image on Aristotto (check `list_capabilities`: `gpt-image-2.6` the moment it is listed, until then `gpt-image-2.5`), variant `sunburst`, 2K, 4 outputs in ONE quote, same prompt. When Aristotto has no 2.6 yet and the master matters, make it on EvoLink: `film gen <SHOT> --via evolink --image-gen --param size=2:3 --param resolution=2K --param quality=xhigh --cost 0.19` (the default model is `gpt-image-2.6-sunburst`, about $0.19 an image). Download the outputs into the same folder and run `images.py board <folder>`. Never show four separate result cards.
-
-Then ask one thing: "Which number?"
+For a recurring person first record a short moving screen test. Harvest frames with film frames. For a still, run a dry request such as `film gen LOOK-A --image-gen --model gemini-nano-banana-3 --param size=9:16 --param quality=1K --prompt-file 04_shots/portrait.txt --dry-run`. Add --image once per approved reference for an edit. Confirm the live quote, add --cost in USD per output and remove --dry-run only within the approved budget. Compare results together with film board.
 
 ## 3. Repair, one problem at a time
 
@@ -67,9 +57,12 @@ Make the location once, then the **same space** from 3 or 4 camera positions (wi
 
 ## Rules
 
-- Newest model only: GPT Image 2.6 (Sunburst for masters, ChatGPT/Flare for exploring).
 - Prompting GPT Image 2.6 (OpenAI's guide, and our first tests): open with "A photorealistic candid photograph" or "a real photograph, not an advert"; describe the light as a time of day and where it comes from, not mood words; end with "subtle film grain, natural colour balance" and rule out skin smoothing, retouching, heavy colour grading and a glossy finish. Camera and lens words are hints, not physics. Quality `xhigh` at 2K for anything shown large; `medium` is enough to explore. In our first test its skin read as photographed at full size, where 2.5's read waxy. For edits, say what changes and repeat what must stay, every time.
 - Named lighting setups need the geometry spelled out: "Rembrandt lighting" alone gave an evenly lit headshot. Say where the light sits, which way the face turns, which cheek falls into shadow and what the light does there (for Rembrandt, a small triangle of light under the shadowed eye).
 - Fictional adults unless the user owns the rights to the face. Never present a synthetic person as a real customer or witness.
 - Never generate text, logos or UI that must be right; add them later in code.
-- The user signs in to ChatGPT themselves. Never ask for, read or print a password, token or key.
+- Keep keys private. Use the local studio .env.
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

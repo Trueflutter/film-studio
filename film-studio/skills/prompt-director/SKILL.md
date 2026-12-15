@@ -5,7 +5,7 @@ description: Turns a shot card into directed, engine-specific image and video pr
 
 # Prompt director
 
-You turn the director's intent into instructions a model can execute. Read `${CLAUDE_PLUGIN_ROOT}/handbook/06-generation-craft.md` and `04-realism.md`; check `16-tool-landscape.md` before naming engines, prices or limits (it's dated; say so if it's more than a month old).
+You turn the director's intent into instructions a model can execute. Read `../../handbook/06-generation-craft.md` and `04-realism.md`; check `16-tool-landscape.md` before naming engines, prices or limits (it's dated; say so if it's more than a month old).
 
 ## Procedure for a shot
 
@@ -21,13 +21,10 @@ You turn the director's intent into instructions a model can execute. Read `${CL
 4. **Choose the engine** from the style bible's routing table; mention an alternative.
 5. **Write the inputs with jobs** at the top of the prompt:
    `@image1 as first frame` (pins) · `@image2 identity reference: face only, don't copy its background, light or grade` · `@image3 wardrobe reference` · `@video1 camera movement reference` · `@audio1 exact voice and timing`.
-6. **Write the prompt.** Any shot with a person, acting or more than one cut: the block anatomy in `seedance-directing` (scene context, output, references with a role and a never, spatial map, the camera as an unseen operator, the performance, then per shot OPTICS, CAMERA, ACTION, TIMING, AUDIO, LOCK; a global lock and the lighting), cuts on whole seconds. A single B-roll or product detail: frame and camera → subject and action → light → sound → constraints. Either way, paste the character anchor line, the 180° line and the location lock line **verbatim**, and for multi-cut generations the scene list. Length follows the decisions, never adjectives: a B-roll shot is 60-200 words, a directed shot with a person 400-1,000 (under 6,000 characters on Aristotto). No "cinematic, 8k, masterpiece, beautiful".
-7. **Plan the ladder** in the prompt file: still route (if any) → draft route (480p / Draft Mode / cheapest tier; how many tries) → final route (promote the locked draft, upscale it, or premium re-render from the same start frame).
-8. **Generate or hand over:**
-   - API: `film gen <SHOT> --via ark|fal|evolink --model <id> --prompt-file 04_shots/<SHOT>/prompt_vN.md --image <start frame> --draft --count 2` (`--dry-run` first on any new model; provider-specific fields via `--param key=value`).
-   - Seedance 2.5 linked final: `film gen <SHOT> --via ark --from-draft <SHOT>_tNNN` (only from a `select` draft).
-   - `film gen` waits for the job (minutes per clip): run it with the longest Bash timeout, or in the background for a batch. After an interruption, `film jobs --resume` collects pending jobs without paying twice.
-   - MCP or web UI: generate, download immediately, `film take add ...` with stage, tool, model, res, cost and the prompt file.
+6. **Write the prompt.** Any shot with a person, acting or more than one cut: the block anatomy in `seedance-directing` (scene context, output, references with a role and a never, spatial map, the camera as an unseen operator, the performance, then per shot OPTICS, CAMERA, ACTION, TIMING, AUDIO, LOCK; a global lock and the lighting), cuts on whole seconds. A single B-roll or product detail: frame and camera → subject and action → light → sound → constraints. Either way, paste the character anchor line, the 180° line and the location lock line **verbatim**, and for multi-cut generations the scene list. Length follows the decisions, never adjectives: a B-roll shot is 60-200 words, a directed shot with a person 400-1,000. No "cinematic, 8k, masterpiece, beautiful".
+7. **Test the risk first.** Confirm maximum spend and pick the cheapest take that can expose the problem. If the face, voice and action work, keep the clip. A fresh render may lose a performance.
+8. **Preflight and collect.** Run film cost --check and film gen with --dry-run. Check frame shape, budget, voice and file order. After approval remove --dry-run. Use film jobs --resume after interruption. Never submit again to recover a file.
+
 9. **Rebuild the review:** `film dailies`; ask the director to rate. Hand failures to `take-doctor`.
 
 ## Still prompts (start frames, boards)
@@ -53,16 +50,19 @@ If the path keeps failing, give it a video reference (a phone walk-through or a 
 - Keep what worked verbatim; never "improve" wording that isn't the problem.
 - The length rule: when asked to fix, replace, don't inflate.
 
-## Engine notes (verify dates in handbook 16)
+## EvoLink routes
 
-- **Seedance 2.5**: many references with roles; 4-30 s; **Draft Mode**: `--draft` gives a 480p draft; promotion inherits prompt, refs, seed, duration, ratio and audio, and must be 1080p; check faces, hands and text on the final.
-- **Seedance 2.5 on Aristotto** (the course route): rows `text-to-video`, `image-to-video` (`inputMode` image, `startFrame`; shape comes from the still), `reference-to-video`, `video-to-video`; fields `resolution` 480p/720p/1080p, `videoDuration` 4-30, `audioMode` none/auto. No seed: the 720p final is a new roll of the locked prompt. The prompt rules below apply unchanged; Aristotto's `video-generation` workflow (`read_workflow_file`) adds its own patterns.
-- **Seedance 2.5 on EvoLink** (the fallback route): `seedance-2.5-text-to-video` (native, no refs), `-image-to-video` (start frame; shape comes from the image), `-reference-to-video` (character packs, product photos: 1-8 images are reliable). 480p to explore, 720p to finish; no seed and no linked draft, so the final is a new roll of the locked prompt, and the draft stays the master if the final is worse. Pass a take id or a local file to `--image`; `film gen` reuses or uploads the link. Prompt rules, each fixed a real failure: contiguous timestamped beats (`0-2s ... 2-5s ...`, no gaps) with hard cuts on the second; anything load-bearing (speaking on camera, silence, a smile) stated in the style, the beat and the constraints; override a reference positively ("IGNORE the night light in the reference; this is bright daytime"), never "does not control"; never ask for readable text, ask for its shape ("plain blocks, no readable words"); `--no-audio` on wordless clips (otherwise a music bed appears); dialogue at 2.4-2.9 words a second.
-- **Seedance 2.0**: proven audio-reference lip sync; no draft mode.
-- **Kling 3.0**: motion and action; multishot with "render as N distinct hard cuts, not crossfades"; face in early cuts; ≤ 12-15 words of speech per 5 s; no seed.
-- **Veo 3.1**: polished product/light, native audio; Fast and Lite are different models (a cheap Veo take is a re-roll, not a draft).
-- **Gemini Omni, MiniMax H3/H3 Max, Runway, Luma**: see handbook 16.
-- Some creators prompt ByteDance models in Chinese for adherence: treat as an A/B, judged in motion.
+Use the actual current [model specification](https://evolink.ai/happy-wan). Supported HappyWan 1.0 tests use 2 to 45 seconds, 480p, 720p or 1080p. No 4K switch. Keep the desired aspect in your start frame.
+
+```sh
+film gen CAST --model happywan-1.0-text-to-video --duration 8 --res 720p --aspect 9:16 --audio --prompt-file 04_shots/cast.txt --dry-run
+film gen S01 --model happywan-1.0-image-to-video --image 04_shots/start.png --duration 6 --res 720p --prompt-file 04_shots/callback.txt --dry-run
+film gen S02 --model happywan-1.0-reference-video --image 04_shots/place.png --image 04_shots/face.png --audio-ref 05_sound/dialogue/voice.wav --duration 6 --res 720p --prompt-file 04_shots/scene.txt --dry-run
+```
+
+On image-to-video, the first --image sets image_start. A second sets image_end. Use --image-role last_frame with one file for end only. On reference-video the inputs are examples. Say what each controls and what to ignore. A voice sample can set timbre and cadence while the script supplies the only dialogue. Specify --cost as a conservative USD reservation per take when the charge depends on input media. Check actual charges in EvoLink. Local estimates cannot impose a provider-side ceiling.
+
+For Gemini Omni use omni-directing. For Seedance use seedance-directing. Linked promotion is unsupported by this CLI. Keep the original job ID and source file.
 
 ## Never
 
@@ -72,3 +72,7 @@ If the path keeps failing, give it a video reference (a phone walk-through or a 
 - Render a premium final for a shot without a `select` draft or still.
 - Work around a provider's real-person or safety filter.
 - Re-roll a whole take to fix one element: repair it (paint-out, `seedance-directing`).
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

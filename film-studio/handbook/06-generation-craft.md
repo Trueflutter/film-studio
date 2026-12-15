@@ -58,7 +58,7 @@ Structure that works across engines:
 [Constraints]       Only Maya in frame. No text, no music. Same kitchen as @image1.
 ```
 
-- **Length:** as long as the decisions, no longer. A single B-roll or product shot is often 60-200 words. A shot with a person, acting or several cuts needs a block per shot (lens, camera, action, timing, sound, lock) and runs 400-1,000 words: in our A/B (October 2026) the directed prompt turned front-on, lens-staring faces into people looking at what they react to. Adjective stacks still add nothing but noise. Aristotto caps a prompt at 6,000 characters. Method: the `seedance-directing` skill.
+- **Length:** as long as the decisions, no longer. A single B-roll or product shot is often 60-200 words. A shot with a person, acting or several cuts needs a block per shot (lens, camera, action, timing, sound, lock) and runs 400-1,000 words: in our A/B (October 2026) the directed prompt turned front-on, lens-staring faces into people looking at what they react to. Adjective stacks still add nothing but noise. Check the current model limit. Method: the `seedance-directing` skill.
 - **Vocabulary:** real names for sizes, lenses, moves, light setups and film stocks do real work in one word. Some tokens tint: a warm film-stock word gave us an orange cast (studio-tested). Test stock words before you rely on them.
 - **Timecodes** for multi-beat shots on engines that follow them: `[0-2s] ... [2-5s] ...`. Still one action per beat.
 - **Physics must be named** (cloth, liquid, weight, contact); models don't infer it reliably.
@@ -86,7 +86,7 @@ For one moment in one place with one main character, generating the coverage *in
 
 ## Keep what works
 
-Composition, camera and performance are three separate wins: lock each (as an image, harvested frames or a video reference) before chasing the next. When a take is right except one element, paint that element out white in a frame from the take, start from it, describe what fills the gap, and say the white is a placeholder that is never rendered. When a final has no seed (Aristotto, EvoLink), start it from the approved draft's frames. Details: `seedance-directing`.
+Composition, camera and performance are three separate wins: lock each (as an image, harvested frames or a video reference) before chasing the next. When a take is right except one element, paint that element out white in a frame from the take, start from it, describe what fills the gap, and say the white is a placeholder that is never rendered. When a final has no seed (EvoLink CLI), start it from the approved draft's frames. Details: `seedance-directing`.
 
 ## Stills from motion and burst frames
 
@@ -127,7 +127,7 @@ Only Maya in frame. Same kitchen as @image1: fridge on the left wall, window beh
 ## In the studio
 
 - `prompt-director` skill: turns a shot card into an engine-specific prompt with inputs and jobs, and chooses the draft and final routes.
-- `film gen S03 --via ark|evolink|fal --model <id> --prompt-file 04_shots/S03/prompt_v2.md --image <start frame> --draft --count 2` (generate and log); or generate in a web UI and `film take add`.
+- `film gen S03 --model happywan-1.0-text-to-video --prompt-file 04_shots/S03/prompt_v2.md --duration 5 --res 480p --dry-run`
 - `film frames` (stills from motion, last frame for chaining) · `film contact` (compare takes) · `film dailies`.
 
 ## Drills

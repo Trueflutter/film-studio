@@ -226,13 +226,13 @@ class TestLogic(StudioCase):
         self.ok("new", "Gen")
         prompt = self.tmp / "p.md"
         prompt.write_text("A woman sits alone in a dark kitchen.")
-        out = self.ok("gen", "S01", "--via", "ark", "--model", "seedance-2-5", "--prompt-file", str(prompt),
-                      "--draft", "--duration", "5", "--dry-run")
-        self.assertIn('"draft": true', out)
-        self.assertIn('"resolution": "480p"', out)
-        out = self.ok("gen", "S01", "--via", "fal", "--model", "fal-ai/some-model", "--prompt-file", str(prompt),
-                      "--param", "duration=\"5\"", "--dry-run")
-        self.assertIn("https://queue.fal.run/fal-ai/some-model", out)
+        # Approved change: no direct generation outside EvoLink, including dry runs.
+        for provider in ("ark", "fal"):
+            self.assertNotEqual(film(self.studio, "gen", "S01", "--via", provider,
+                                     "--prompt-file", str(prompt), "--dry-run").returncode, 0)
+        args = ["--model", "happywan-1.0-text-to-video", "--prompt-file", str(prompt),
+                "--duration", "6", "--res", "720p", "--dry-run"]
+        self.assertEqual(self.ok("gen", "S01", *args), self.ok("gen", "S01", "--via", "evolink", *args))
 
     def test_take_add_costs_platform_credits(self):
         self.ok("new", "Credits")
@@ -264,7 +264,12 @@ class TestLogic(StudioCase):
         prompt.write_text("She sets the cup down.")
         out = self.ok("gen", "S01", "--via", "evolink", "--model", "seedance-2.0-fast-image-to-video",
                       "--prompt-file", str(prompt), "--image", "S01_t001", "--dry-run")
-        self.assertIn("https://cdn.example/still.png", out)
+        # Historical links remain reusable. Even path-only access tokens must stay private.
+        from filmkit import core, gen
+        prod = core.Production(takes.parents[1])
+        self.assertEqual(gen._reference(prod, "S01_t001", "image"), "https://cdn.example/still.png")
+        self.assertIn("[private reference]", out)
+        self.assertNotIn("cdn.example", out)
 
     def test_evolink_gemini_omni_uses_resolution_and_no_sound_field(self):
         from filmkit.gen import rate_for

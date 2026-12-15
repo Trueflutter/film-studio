@@ -1,25 +1,30 @@
 #!/usr/bin/env bash
-# One-shot setup for the AI video studio, on a Mac (Homebrew) or a Windows PC (winget, run from
-# the Git Bash that Claude Code uses on Windows). Safe to run again: every step checks first.
-#
-#   bash setup/install.sh [--dry-run] [--studio ~/Documents/my-studio]
-#
-# Installs: ffmpeg with libass (cuts, mixes, captions), Node 22+ (graphics in code), Python 3.9+,
-# the film-studio plugin (auto-updating), the HyperFrames plugin, and the student's studio folder.
-# Claude runs this for the student (see SETUP.md). It never asks for or prints API keys.
-
-set -u
+# Run from a permanent checkout. Use --files-only for a staged or offline install.
+set -eu
 DRY=0
+HOST=codex
+FILES=0
+DEPS=0
 STUDIO="$HOME/Documents/my-studio"
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY=1 ;;
-    --studio) shift; STUDIO="$1" ;;
+    --dependencies) DEPS=1 ;;
+    --files-only) FILES=1 ;;
+    --studio) shift; STUDIO="${1:?missing studio directory}" ;;
+    --host) shift; HOST="${1:?missing host}" ;;
+    *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
 done
-KIT_REPO="Trueflutter/film-studio"
-HERE="$(cd "$(dirname "$0")/.." && pwd)"   # the kit checkout this script came from
+case "$HOST" in codex|claude) ;; *) echo "Choose codex or claude" >&2; exit 2 ;; esac
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+[ "$STUDIO" != / ] && [ "$STUDIO" != "$HOME" ] || exit 2
+if [ "$DRY" = 1 ]; then
+  echo "Would set up $HOST in $STUDIO using $HERE (files-only=$FILES). Existing files preserved."
+  exit 0
+fi
+if [ "$DEPS" = 1 ] && [ "$FILES" = 0 ]; then
 FAILED=0
 NODE_SHADOW=0
 
@@ -45,14 +50,14 @@ if [ $OS = win ]; then
   ok "winget"
 fi
 
-# 1. Homebrew (Mac only; needs the student's password once, so Claude can't do it for them)
+# 1. Homebrew (Mac only; needs the student's password once, so your agent can't do it for them)
 if [ $OS = mac ]; then
   if command -v brew >/dev/null 2>&1; then
     ok "Homebrew"
   else
     bad "Homebrew is missing. Open the Terminal app, paste this, press Return and type your Mac password when asked:"
     echo '      /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
-    echo "    Then ask Claude to run the setup again."
+    echo "    Then ask your agent to run the setup again."
     exit 1
   fi
   BREW_BIN="$(brew --prefix)/bin"
@@ -77,7 +82,7 @@ else
   if [ $OS = mac ]; then run brew install node || bad "Node did not install"
   else wg OpenJS.NodeJS || bad "Node did not install"; fi
   if [ $OS = mac ] && [ $DRY = 0 ] && [ -n "$NODE_NOW" ] && [ "$NODE_NOW" != "$BREW_BIN/node" ]; then
-    todo "an older Node ($NODE_NOW) comes first on your PATH; your studio notes tell Claude to use $BREW_BIN/node"
+    todo "an older Node ($NODE_NOW) comes first on your PATH; use $BREW_BIN/node"
     NODE_SHADOW=1
   fi
 fi
@@ -100,96 +105,43 @@ else
   if [ -n "$PY" ]; then ok "Python"; elif [ $DRY = 1 ]; then PY=python3; else bad "Python did not install"; fi
 fi
 
-# 5. The Claude Code plugins: film-studio (auto-updating) and HyperFrames
-find_claude() {
-  if command -v claude >/dev/null 2>&1; then command -v claude; return; fi
-  if [ $OS = mac ]; then  # the desktop app ships its own binary; take the newest
-    ls -t "$HOME/Library/Application Support/Claude/claude-code/"*/*/claude.app/Contents/MacOS/claude 2>/dev/null | head -1
+[ "$FAILED" = 0 ] || exit 1
+fi
+if [ "$FILES" = 0 ]; then
+  if [ "$HOST" = codex ]; then
+    codex plugin marketplace add "$HERE"
+    codex plugin add film-studio@saqr-film
   else
-    find "$LAD" "$(cygpath -u "${APPDATA:-$HOME/AppData/Roaming}")" -maxdepth 7 -iname claude.exe 2>/dev/null | grep -i claude-code | head -1
+    claude plugin marketplace add "$HERE"
+    claude plugin install film-studio@saqr-film
   fi
+fi
+mkdir -p "$STUDIO/productions"
+copy_new() {
+  if [ ! -e "$2" ] && [ ! -L "$2" ]; then cp -n "$1" "$2"
+  elif ! cmp -s "$1" "$2"; then echo "Preserved $2. Review changes against $1 locally."; fi
 }
-CLAUDE_BIN="$(find_claude)"
-if [ -z "$CLAUDE_BIN" ]; then
-  todo "Claude can't add plugins from here. Ask the student to type these four lines in Claude Code, one at a time:"
-  echo "      /plugin marketplace add $KIT_REPO"
-  echo "      /plugin install film-studio@saqr-film"
-  echo "      /plugin marketplace add heygen-com/hyperframes"
-  echo "      /plugin install hyperframes@hyperframes"
+for file in .film-studio .gitignore .env.example README.md AGENTS.md CLAUDE.md; do
+  copy_new "$HERE/starter/$file" "$STUDIO/$file"
+done
+# Protect older productions without changing owner-managed files.
+if ! cmp -s "$HERE/starter/.gitignore" "$STUDIO/.gitignore"; then
+  copy_new "$HERE/starter/.gitignore" "$STUDIO/productions/.gitignore"
+  echo "Review both ignore files before sharing. Keep .env variants and all ledgers private."
+fi
+find "$STUDIO/productions" -type f \( -name takes.csv -o -name .pending_jobs.json -o -name .uploads.json \) -print0 |
+while IFS= read -r -d '' ledger; do
+  printf 'Private ledger, exclude from sharing and check if already tracked: %q\n' "$ledger" >&2
+done
+umask 077
+if [ ! -e "$STUDIO/.env" ] && [ ! -L "$STUDIO/.env" ]; then
+  cp -n "$HERE/starter/.env.example" "$STUDIO/.env"
+fi
+if [ ! -e "$STUDIO/film" ] && [ ! -L "$STUDIO/film" ]; then
+  printf '#!/usr/bin/env bash\nexec bash %q "$@"\n' "$HERE/film-studio/bin/film" > "$STUDIO/film"
+  chmod +x "$STUDIO/film"
 else
-  have_mkt() { "$CLAUDE_BIN" plugin marketplace list 2>/dev/null | grep -q "$1"; }
-  have_plugin() { "$CLAUDE_BIN" plugin list 2>/dev/null | grep -q "$1"; }
-  for pair in "saqr-film|$KIT_REPO|film-studio@saqr-film" "hyperframes|heygen-com/hyperframes|hyperframes@hyperframes"; do
-    IFS='|' read -r MKT SRC PLUGIN <<EOF
-$pair
-EOF
-    if have_mkt "$MKT"; then
-      run "$CLAUDE_BIN" plugin marketplace update "$MKT" >/dev/null 2>&1
-    else
-      run "$CLAUDE_BIN" plugin marketplace add "$SRC" >/dev/null 2>&1 || bad "could not add the $MKT marketplace ($SRC)"
-    fi
-    if have_plugin "$PLUGIN"; then
-      run "$CLAUDE_BIN" plugin update "$PLUGIN" >/dev/null 2>&1; ok "$PLUGIN (up to date)"
-    else
-      run "$CLAUDE_BIN" plugin install "$PLUGIN" >/dev/null 2>&1 && ok "$PLUGIN installed" || bad "$PLUGIN did not install"
-    fi
-  done
+  echo "Preserved existing launcher. Verify it points to $HERE/film-studio/bin/film."
 fi
-
-# Auto-update only the course's own marketplace, so our fixes arrive by themselves. HyperFrames is
-# third-party: it stays at the version installed today unless someone updates it on purpose.
-SETTINGS="$HOME/.claude/settings.json"
-if [ $DRY = 1 ]; then
-  echo "    [dry-run] set autoUpdate on saqr-film in $SETTINGS"
-elif [ -n "$PY" ]; then
-  if [ $OS = win ]; then SETTINGS_ARG="$(cygpath -w "$SETTINGS")"; else SETTINGS_ARG="$SETTINGS"; fi
-  "$PY" - "$SETTINGS_ARG" <<'PY' && ok "auto-update on for the course kit" || bad "could not turn on auto-update (the studio still works)"
-import json, os, shutil, sys
-p = sys.argv[1]
-d = {}
-if os.path.exists(p):
-    d = json.load(open(p, encoding="utf-8"))
-    shutil.copy(p, p + ".before-film-studio")
-else:
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-known = d.setdefault("extraKnownMarketplaces", {})
-entry = known.setdefault("saqr-film", {"source": {"source": "github", "repo": "Trueflutter/film-studio"}})
-entry["autoUpdate"] = True
-json.dump(d, open(p, "w", encoding="utf-8"), indent=2)
-PY
-fi
-
-# 6. The studio folder: where every production lives
-if [ -d "$STUDIO" ]; then
-  ok "studio folder $STUDIO"
-else
-  run mkdir -p "$STUDIO"
-  run cp -R "$HERE/starter/." "$STUDIO/"
-  ok "studio folder created at $STUDIO"
-fi
-if [ -f "$STUDIO/.env" ]; then
-  ok ".env exists (keys are filled in by Claude, never printed)"
-else
-  run cp "$HERE/starter/.env.example" "$STUDIO/.env"
-  todo ".env created: Claude asks for your EvoLink and ElevenLabs keys next"
-fi
-if [ $NODE_SHADOW = 1 ] && [ $DRY = 0 ] && ! grep -q "HyperFrames needs Node 22" "$STUDIO/CLAUDE.md" 2>/dev/null; then
-  printf '\n- HyperFrames needs Node 22+: an older Node comes first on PATH here, so run graphics commands with PATH="%s:$PATH".\n' "$BREW_BIN" >> "$STUDIO/CLAUDE.md"
-  ok "studio notes: graphics use $BREW_BIN/node"
-fi
-if [ $OS = win ] && [ $DRY = 0 ] && ! grep -q "Windows PC" "$STUDIO/CLAUDE.md" 2>/dev/null; then
-  printf '\n- This is a Windows PC: commands run in Git Bash. If a tool installed today is "not found", start a new Claude session (new tools join the PATH then).\n' >> "$STUDIO/CLAUDE.md"
-fi
-
-# 7. The check
-if [ $DRY = 0 ] && [ -n "$PY" ]; then
-  echo; (cd "$STUDIO" && sh "$HERE/film-studio/bin/film" doctor) || true
-fi
-
-echo
-if [ $FAILED = 0 ]; then
-  echo "Done. Start a new Claude session in $STUDIO so the studio skills load, then sign in to Aristotto (type /mcp, choose aristotto)."
-else
-  echo "Finished with problems: fix the ✗ lines above, then run the setup again."
-fi
-exit $FAILED
+echo "Studio files ready in $STUDIO. Keep this checkout at $HERE."
+if [ "$FILES" = 0 ]; then (cd "$STUDIO" && bash "$HERE/film-studio/bin/film" doctor); fi

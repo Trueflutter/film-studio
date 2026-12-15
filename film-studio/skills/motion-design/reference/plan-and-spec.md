@@ -7,7 +7,7 @@ One header block, then one row per beat:
 ```markdown
 # <Title> · visual plan
 Shape: 16:9 1920×1080 30 fps · Length: 2:48 (voice) · Brand: brand.md
-Generation: 5 presenter clips (about 6,500 credits) + 2 B-roll takes (about 5,200) · everything else in code or ChatGPT stills
+Generation budget includes five presenter clips and two B-roll takes. Quote with EvoLink before approval.
 Layer shares: presenter 21% · presenter + graphic 14% · motion graphics 38% · stills 22% · B-roll 5%
 
 | # | Time | Words (short) | Layer | What we see | Graphic, and the word it lands on | Sound |

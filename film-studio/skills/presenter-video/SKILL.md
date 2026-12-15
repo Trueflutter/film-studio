@@ -17,7 +17,7 @@ The recipe that works: a short, spoken script → one character image → the vo
 
 ## 2. Character, then the place (one board each)
 
-- Use the `image-prompt` skill: four options on one board (through the director's ChatGPT when connected), the pick made as a **GPT Image 2.6 Sunburst 2K** master (Aristotto once it lists 2.6, EvoLink until then).
+- Start with a short moving screen test and use image-prompt on EvoLink to develop matched reference stills.
 - Then the **reference pack** as edits of the master: face close-up (the one that keeps the face in video), mid shot, full body, three-quarter, side. Notes in `02_design/<name>.md`. Next episodes: same face, new outfit by editing the master, never by re-describing her.
 - The place: where she talks plus the B-roll places, each from several angles of the same space. Never name the city in an image prompt (landmark clichés).
 
@@ -28,7 +28,7 @@ The recipe that works: a short, spoken script → one character image → the vo
 
 ## 4. Talking clips
 
-- **Seedance 2.5 reference-to-video**: the face close-up plus the pack shot nearest the clip's framing as references, the line as the audio. On Aristotto the audio goes in through the upload card (it doesn't take links); on EvoLink `film gen ... --audio-ref <file>` does it without a card.
+- **Seedance 2.5 reference-to-video**: the face close-up plus the pack shot nearest the clip's framing as references, the line as the audio. On EvoLink `film gen ... --audio-ref <file>` does it without a card.
 - Plan one line per clip with a **different opening angle and distance** each: e.g. arc and push-in from three-quarter / front close-up / low side tracking into close-up. 5 to 11 s each.
 - Prompt: "she speaks on camera" in the style, the beat and the constraints; start already speaking; eyes on the lens for a presenter; "mouth closes after the last word"; no music, no text.
 - Transcribe each clip; cut out stutters or repeats and cover the cut with a punch-in.
@@ -44,3 +44,7 @@ For anything over about 45 s, or with graphs, slides or many numbers, plan the l
 ## 6. Finish
 
 `film assemble` (picture + dialogue) → HyperFrames render → `film bed align` so the music's payoff lands on the sting → `film mix` with effect cues and ambience → check every cut frame by frame, the transcript and loudness (-14 LUFS) → deliver, with a phone-size copy.
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

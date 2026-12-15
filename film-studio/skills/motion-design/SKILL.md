@@ -12,7 +12,7 @@ A 3 to 5 minute explainer is never 3 to 5 minutes of generated video. **The voic
 | Presenter on camera (lip-synced clips, one setting, varied angle and distance) | 15 to 25% | the expensive part: 4 to 6 short clips |
 | Presenter beside a graphic (split, picture-in-picture) | 10 to 20% | reuses the same clips |
 | Full-screen motion graphics: charts drawing, counters, maps, steps, comparisons, kinetic type | 30 to 40% | free (code) |
-| Stills with a slow camera move (GPT Image, the place pack, product shots) | 15 to 25% | free on ChatGPT |
+| Stills with a slow camera move (GPT Image, the place pack, product shots) | 15 to 25% | check EvoLink quote |
 | Slides inserted as designed full-screen scenes | as needed | free (code) |
 | Short generated B-roll where real motion matters (aerial, a door opening) | 0 to 10% | a few takes |
 
@@ -52,8 +52,12 @@ For brand films and anything cinematic: flash, zoom punch, speed ramps, whip, li
 
 ## Rules
 
-- Hero stills shown full screen for more than 3 s: make them at 2K (Aristotto Sunburst); ChatGPT landscape stills are about 1672×941 and go soft when they drift.
+- Preview hero stills at their largest display size before choosing an EvoLink resolution.
 - Never generate text, numbers, logos, charts or UI with an image or video model. Code only, with the exact approved words and numbers. Never invent a statistic.
 - One accent colour, one display face, one text face. Brand from the user's files.
 - Name the build tool and the presets in the spec, so the next episode comes out the same.
 - Ask for one note at a time, in edit language ("the 60/40 lands late", "less on screen during the price").
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

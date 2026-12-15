@@ -1,0 +1,10 @@
+{
+  "name": "saqr-film",
+  "interface": {"displayName": "Saqr Academy"},
+  "plugins": [{
+    "name": "film-studio",
+    "source": {"source": "local", "path": "./film-studio"},
+    "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+    "category": "Productivity"
+  }]
+}

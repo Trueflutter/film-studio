@@ -43,3 +43,7 @@ Run `reference/believability.md` on the concept before writing a prompt. The aud
 ## 5. Sound and finish
 
 See `reference/sound.md`: with a voice-over the music serves the voice and captions are a must; without one the music is the script. Finish with `motion-design/scripts/finish.py` (one flash, one slow-motion ramp, grain), the real logo end card, -14 LUFS.
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

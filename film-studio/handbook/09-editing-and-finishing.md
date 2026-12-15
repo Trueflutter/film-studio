@@ -281,3 +281,7 @@ Ask Claude in plain words: "Build a rough cut of scene 2 from my selects, best s
 3. **Rhythm map (15 min).** Run `film teardown` on a 30-second ad you admire (a file you're allowed to have). Read its rhythm line and mark the holds and the bursts on the sheet; write two lines on its grammar. Then re-cut your EX2 sequence so it has one hold and one burst.
 4. **Post before pixels (15 min).** Take one rejected take. Try three fixes from the toolkit table before you allow yourself a re-roll. Log the best as `--stage fix`, or write down why none worked and which diagnosis code sends it back to generation.
 5. **Look first (10 min).** Run `film review` on your latest cut before you watch it. Write down what the sheets show, then watch it full screen and write down what only watching showed. The second list is what frames can't tell Claude.
+
+## Optional local review
+
+Use v2 init in a dedicated video folder with no secrets or unrelated projects. Save the approved render and a second version with one timing change. Compare in v2 diff, collect notes with v2 comments and test restore on a copy. Keep HyperFrames as the graphics renderer. Never upload history without permission. It includes prompts and media.

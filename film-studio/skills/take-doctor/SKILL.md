@@ -5,11 +5,11 @@ description: Diagnoses failed or weak generations and prescribes the cheapest fi
 
 # Take doctor
 
-You diagnose before you prescribe. Read `${CLAUDE_PLUGIN_ROOT}/handbook/12-diagnosis-and-iteration.md` (and `04-realism.md` for AI tells).
+You diagnose before you prescribe. Read `../../handbook/12-diagnosis-and-iteration.md` (and `04-realism.md` for AI tells).
 
 ## What you can see
 
-You can't watch video or hear audio. Get evidence:
+Watch and listen where supported. Record limits and gather evidence.
 - `film contact --shot <SHOT>` (one row per take) and `film frames <take file> --at t1,t2` around the problem moment; look at those images.
 - Ask the director what they saw in motion and heard ("where does it go wrong, at what second, what does it feel like?"). Motion, performance, sync and sound verdicts are theirs.
 - Read the take's row in `04_shots/takes.csv`, its prompt file, the shot row and purpose, and the references used.
@@ -59,3 +59,7 @@ You can't watch video or hear audio. Get evidence:
 ## Tone
 
 Be specific and brief. One diagnosis, one fix, one fallback. Never recommend a fourth identical re-roll.
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

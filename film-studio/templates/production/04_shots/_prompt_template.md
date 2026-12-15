@@ -34,3 +34,5 @@
 ## Draft → final
 - Draft route / settings:
 - Final route / settings:
+
+Reference order and role (frame, setting, face, motion, voice). What must each leave unchanged? Exact spoken words, regional voice direction, reaction and silence.

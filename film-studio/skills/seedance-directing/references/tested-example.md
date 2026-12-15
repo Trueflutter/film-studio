@@ -1,10 +1,10 @@
 # Tested example: the A/B prompt that won
 
-Seedance 2.5 text-to-video, 9:16, 6 s, sound on, no references. Run against a 205-word prompt of the same scene written the way short prompts usually are (31 October 2026, 5 takes on EvoLink and Aristotto).
+Seedance 2.5 text-to-video, 9:16, 6 s, sound on, no references. Run against a 205-word prompt of the same scene written the way short prompts usually are (31 October 2026, 5 takes on EvoLink).
 
 **Result:** in all three takes from this prompt the character was three-quarter or in profile, looking at the queue she was reacting to, framed off-centre in light from the street, with a small smile that built after an exhale. In both short-prompt takes she was front-on, centred, looking into the lens, and ended in a grinning presenter pose, although the short prompt said she doesn't look at the camera.
 
-**What didn't hold:** the cuts asked for at 1.7 s and 3.6 s landed up to 0.9 s late (put cuts on whole seconds), and the apron and jumper drifted between shots with text alone (give clothes a reference image). 4,567 characters: under Aristotto's 6,000 cap.
+**What didn't hold:** the cuts asked for at 1.7 s and 3.6 s landed up to 0.9 s late (put cuts on whole seconds), and the apron and jumper drifted between shots with text alone (give clothes a reference image). 4,567 characters in this historical test.
 
 ```
 SCENE CONTEXT: A grounded slice-of-life moment at a small neighbourhood bakery at dawn. Leila, the owner, unlocks the front door expecting an empty street and finds a queue of her regulars already waiting in the cold. Small, real surprise turning into quiet pride. Three shots, photoreal, observational handheld, joined by HARD CUTS.

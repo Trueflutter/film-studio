@@ -18,7 +18,6 @@ description: Use for any video generation with people, a scene or a product - th
 | Change one thing in a take | `gemini-omni-1.2-flash-video-edit` | clip up to 15 s, keeps its length and shape |
 | Sharpen a 720p take | `gemini-omni-1.2-flash-video-upscale` | to 1080p or 4k, no prompt |
 
-On **Aristotto**, take the newest Omni it lists (`list_capabilities`, modality video): Gemini Omni Flash 1.2 once listed, 1.1 until then (Google moves 1.1 requests to 1.2 on 3 December 2026). Read the operation's input fields there before quoting; extend and edit are its video-to-video task.
 
 **Cost (EvoLink, billed by tokens):** about $0.07 a second at 720p, $0.10 at 1080p, $0.20 at 4k, plus a few cents of input per job. A 5 s 720p shot is about $0.34; a 5 s extend about $0.34 (only the new seconds are billed as video). `film gen` costs it from `rates.json`.
 
@@ -54,10 +53,10 @@ Cast every person in video, never from a generated still: frames from video read
 
 Extend continues a clip: the same person, clothes and light, with no reference photo. The director called the first one "seamless".
 
-- `film gen S01 --via evolink --model gemini-omni-1.2-flash-video-extend --video-ref <take id> --duration 5 --res 720p --prompt-file <next beat>`. The output is the whole clip plus the new seconds.
+- `film gen S01 --via evolink --model gemini-omni-1.2-flash-video-extend --video-ref <take id> --cost <approved USD> --duration 5 --res 720p --prompt-file <next beat>`. The output is the whole clip plus the new seconds.
 - **Start every extend prompt with where the clip ends, and continue that exact direction:** which way the head is turned, which way the body faces and moves, where in the frame. "She has just turned her head to her right, toward the window on the right of frame. She keeps turning right and walks toward the window." In our first extend the clip ended on a turn to the right and the continuation began with a turn to the left: the director caught it at once.
 - Keep extend prompts short: "Continue the scene in a single continuous shot. ... Keep everything else the same."
-- Omni reads only the **last 10 seconds**. If a person or object appeared earlier, name them again in the prompt or pass their face frames as reference images.
+- Omni reads only the **last 10 seconds**. If a person or object appeared earlier, name them again in the prompt. When face references are essential, start a reference-to-video shot.
 - Extend only adds to the end. A new place, a new day or a cutaway is a new generation: reference-to-video with the face pack from the screen test.
 - Chain extends up to the 30 s input limit, then start a new shot.
 
@@ -74,3 +73,7 @@ Switch for the step, and say so in one line, when:
 - a scene needs audio references (a voice to lip-sync); Omni takes no audio input.
 
 Write the Seedance version with `seedance-directing`'s block format: the two models want different prompts.
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

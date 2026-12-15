@@ -5,7 +5,7 @@ description: Directs performance and dialogue - voice casting and design, genera
 
 # Performance and voice
 
-Read `${CLAUDE_PLUGIN_ROOT}/handbook/07-performance-and-dialogue.md` first; `08-sound.md` for the mix.
+Read `../../handbook/07-performance-and-dialogue.md` first; `08-sound.md` for the mix.
 
 ## Direct behaviour: state, signs, region, time
 
@@ -56,3 +56,11 @@ For coverage that matches, run a coverage pass first (`seedance-directing`, sect
 ## Log
 
 Voices and lines into `05_sound/dialogue/`; each generated clip logged as a take with the audio file in `refs`. Note voice ids in the character bible.
+
+## Voice continuity
+
+Specify the character's region, language, relationship and intention. Listen without subtitles, then watch for sync. Check a longer line before assigning a regional accent. Keep example audio separate from the scripted words. Reject caricature.
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

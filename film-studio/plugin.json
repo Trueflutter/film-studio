@@ -1,0 +1,7 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "film-studio",
+  "version": "1.7.0",
+  "description": "Direct and edit portrait stories, brand films and social content with EvoLink, filmkit and HyperFrames.",
+  "author": {"name": "Saqr Academy"}
+}

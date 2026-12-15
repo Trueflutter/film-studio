@@ -13,3 +13,10 @@
 # system
 .DS_Store
 __pycache__/
+.env.*
+!.env.example
+.uploads.json
+.pending_jobs.json
+.film-lock
+takes.csv
+takes.tmp
