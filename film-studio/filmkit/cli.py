@@ -7,7 +7,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 from . import __version__
@@ -66,11 +65,17 @@ def cmd_character(a):
 
 
 def cmd_take(a):
+    from .core import production_lock
+    with production_lock(find_production(a.prod)):
+        _take_locked(a)
+
+
+def _take_locked(a):
     from . import log
     prod = find_production(a.prod)
     if a.take_cmd == "add":
         cost = a.cost
-        if a.credits:  # credit platforms (Aristotto): convert with the per-credit rate in rates.json
+        if a.credits:  # credit platforms: convert with the per-credit rate in rates.json
             from .gen import credit_usd
             rate = credit_usd(a.tool)
             if rate is None:
@@ -91,12 +96,6 @@ def cmd_take(a):
             row = log.add_take(prod, a.shot, src, stage=a.stage, tool=a.tool, model=a.model, mode=a.mode,
                                res=a.res, duration=a.duration or "", cost=cost, prompt=str(R(a.prompt)) if a.prompt else "",
                                refs=a.refs, seed=a.seed, notes=notes.strip(), move=move)
-        if a.file.startswith(("http://", "https://")):
-            rows = prod.takes()
-            for r in rows:
-                if r["take"] == row["take"]:
-                    r["source_url"], r["source_at"] = a.file, str(int(time.time()))
-            prod.save_takes(rows)
         print(f"logged {row['take']} → {row['file']}" + (f"  (${to_float(cost):.2f})" if cost else ""))
     elif a.take_cmd == "rate":
         row = log.rate_take(prod, a.take, a.verdict, a.fail, a.note)
@@ -130,7 +129,8 @@ def cmd_cost(a):
     prod = find_production(a.prod)
     if a.check:
         from .core import to_float
-        spent, budget = economics(prod)["total"], to_float(prod.cfg.get("budget_usd"))
+        from .gen import committed
+        spent, budget = committed(prod), to_float(prod.cfg.get("budget_usd"))
         print(f"{prod.slug}: ${spent:.2f} of ${budget:.2f}")
         if budget and spent >= budget:
             print("over budget: raise it in production.json on purpose, or stop generating", file=sys.stderr)
@@ -347,10 +347,9 @@ def cmd_doctor(a):
     load_env()
     for via, p in PROVIDERS.items():
         print(f"  {'✓' if os.environ.get(p['key']) else '·'} {p['key']:<18} ({via}) {'set' if os.environ.get(p['key']) else 'not set'}")
-    print(f"  · {'Aristotto':<18} (pictures and video) signs in through Claude: /mcp, then aristotto")
     el = os.environ.get("ELEVENLABS_API_KEY")
     print(f"  {'✓' if el else '·'} {'ELEVENLABS_API_KEY':<18} (captions transcribe, voices) {'set' if el else 'not set'}")
-    print(f"  film lives at {KIT_ROOT / 'bin' / 'film'} (outside Claude Code: alias film=\"{KIT_ROOT / 'bin' / 'film'}\")")
+    print(f"  film lives at {KIT_ROOT / 'bin' / 'film'}")
     print("  ✓ studio ready" if ok else "  fix the ✗ items above")
 
 
@@ -384,7 +383,7 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--stage", default="draft", choices=["still", "draft", "final", "upscale", "fix"])
     for f in ("tool", "model", "mode", "res", "duration", "cost", "prompt", "refs", "seed", "notes"):
         t.add_argument(f"--{f}", default="")
-    t.add_argument("--credits", default="", help="credits the platform charged (Aristotto); costed via rates.json")
+    t.add_argument("--credits", default="", help="credits the platform charged; costed via rates.json")
     t.add_argument("--move", action="store_true", help="move instead of copy")
     t = ts.add_parser("rate", help="select / maybe / reject a take, with failure codes")
     t.add_argument("take"); t.add_argument("verdict", choices=["select", "maybe", "reject"])
@@ -396,13 +395,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("gen", help="generate via a provider API and log the take")
     p.add_argument("shot")
-    p.add_argument("--via", required=True, choices=["ark", "evolink", "fal"])
+    p.add_argument("--via", default="evolink", choices=["evolink"])
     p.add_argument("--model", default="")
     p.add_argument("--prompt-file")
     p.add_argument("--image", action="append", help="start frame / reference: path, URL or a take id (EvoLink reuses the take's link); repeatable")
-    p.add_argument("--image-role", default="", help="ark: first_frame | last_frame | reference_image")
+    p.add_argument("--image-role", default="", help="HappyWan image-to-video: first_frame or last_frame")
     p.add_argument("--audio-ref", action="append", help="voice/audio reference for lip sync (path or URL)")
-    p.add_argument("--audio-role", default="", help="ark audio role (default reference_audio; check provider docs)")
+    p.add_argument("--audio-role", default="", help="legacy flag, use --audio-ref instead")
     p.add_argument("--video-ref", action="append", help="video reference (public URL): camera/motion/blockout")
     p.add_argument("--duration", type=int)
     p.add_argument("--res", default="", help="e.g. 480p, 720p, 1080p")
@@ -411,10 +410,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seed", default="")
     p.add_argument("--count", type=int, default=1, help="takes to render (generate 2, pick 1)")
     p.add_argument("--stage", default="", choices=["", "still", "draft", "final", "upscale", "fix"])
-    p.add_argument("--draft", action="store_true", help="ark: cheap linked draft (Seedance 2.5)")
-    p.add_argument("--from-draft", help="ark: render the final from this approved draft take")
+    p.add_argument("--draft", action="store_true", help="unsupported, use --res 480p for a separate test")
+    p.add_argument("--from-draft", help="unsupported, no implicit promotion")
     p.add_argument("--image-gen", action="store_true", help="evolink: image model endpoint (default model: see rates.json default_image_model)")
-    p.add_argument("--cost", default="", help="USD for this take (else looked up in rates.json)")
+    p.add_argument("--cost", default="", help="approved USD reservation per take (at least the estimated cost)")
     p.add_argument("--mode", default="", help="label: t2v, i2v, ref, multishot, v2v ...")
     p.add_argument("--param", action="append", help="extra provider field key=value; repeatable")
     p.add_argument("--dry-run", action="store_true", help="print the request, spend nothing")

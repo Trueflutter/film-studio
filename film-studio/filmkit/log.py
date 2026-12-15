@@ -50,11 +50,14 @@ def next_take_id(prod: Production, shot: str) -> str:
 def add_take(prod: Production, shot: str, file: str, stage: str = "draft", tool: str = "",
              model: str = "", mode: str = "", res: str = "", duration: str = "",
              cost: str = "", prompt: str = "", refs: str = "", seed: str = "",
-             notes: str = "", move: bool = False, verdict: str = "") -> dict:
+             notes: str = "", move: bool = False, verdict: str = "", job: str = "") -> dict:
     src = Path(file).expanduser()
     if not src.exists():
         die(f"take file not found: {src}")
     shot = shot.upper()
+    if not re.fullmatch(r"[A-Z0-9_-]+", shot):
+        die("invalid shot identifier")
+    refs = re.sub(r"(?i)(?:https?://|data:)\S+", "[remote]", refs)
     known = {s["shot"].upper() for s in prod.shots()}
     if known and shot not in known:
         print(f"note: {shot} is not in the shot list yet (logging anyway)")
@@ -77,7 +80,7 @@ def add_take(prod: Production, shot: str, file: str, stage: str = "draft", tool:
         "model": model, "mode": mode, "res": res, "duration_s": duration,
         "cost_usd": f"{to_float(cost):.2f}" if cost else "", "file": prod.rel(dest),
         "prompt": prompt, "refs": refs, "seed": seed, "verdict": verdict, "fail": "",
-        "notes": notes,
+        "notes": notes, "job": job,
     }
     rows = prod.takes()
     rows.append(row)

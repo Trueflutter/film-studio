@@ -226,13 +226,13 @@ class TestLogic(StudioCase):
         self.ok("new", "Gen")
         prompt = self.tmp / "p.md"
         prompt.write_text("A woman sits alone in a dark kitchen.")
-        out = self.ok("gen", "S01", "--via", "ark", "--model", "seedance-2-5", "--prompt-file", str(prompt),
-                      "--draft", "--duration", "5", "--dry-run")
-        self.assertIn('"draft": true', out)
-        self.assertIn('"resolution": "480p"', out)
-        out = self.ok("gen", "S01", "--via", "fal", "--model", "fal-ai/some-model", "--prompt-file", str(prompt),
-                      "--param", "duration=\"5\"", "--dry-run")
-        self.assertIn("https://queue.fal.run/fal-ai/some-model", out)
+        # Approved change: no direct generation outside EvoLink, including dry runs.
+        for provider in ("ark", "fal"):
+            self.assertNotEqual(film(self.studio, "gen", "S01", "--via", provider,
+                                     "--prompt-file", str(prompt), "--dry-run").returncode, 0)
+        args = ["--model", "happywan-1.0-text-to-video", "--prompt-file", str(prompt),
+                "--duration", "6", "--res", "720p", "--dry-run"]
+        self.assertEqual(self.ok("gen", "S01", *args), self.ok("gen", "S01", "--via", "evolink", *args))
 
     def test_take_add_costs_platform_credits(self):
         self.ok("new", "Credits")

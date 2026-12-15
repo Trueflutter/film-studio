@@ -1,19 +1,11 @@
-"""Generate through a provider API and log the take automatically (cost included).
-
-Three adapters, one shape: submit JSON → poll → download → `film take add`.
-  ark      ByteDance ModelArk / Volcengine (Seedance direct). Supports linked drafts:
-           --draft renders a cheap draft; --from-draft <take> renders the final FROM that
-           draft task, so the approved composition, motion and performance carry over.
-  evolink  EvoLink aggregator (Seedance, Kling, Veo, image models), async tasks.
-  fal      fal.ai queue API (hundreds of image/video/audio models).
-
-Keys come from the environment or the studio's .env file (never printed):
-  ARK_API_KEY (+ optional ARK_BASE_URL), EVOLINK_API_KEY, FAL_KEY.
-Model ids, parameters and prices change monthly: check the provider's model page, pass
-provider-specific fields with --param key=value, and keep filmkit/rates.json current.
-"""
+"""EvoLink generation, preflight and recoverable local accounting."""
 from __future__ import annotations
 
+import hashlib
+import re
+import uuid
+import math
+from urllib.parse import urlsplit
 import base64
 import json
 import mimetypes
@@ -24,13 +16,11 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from .core import KIT_ROOT, PROJECT_ROOT, Production, die, to_float
+from .core import KIT_ROOT, PROJECT_ROOT, Production, production_lock, die, to_float
 from .log import add_take
 
 PROVIDERS = {
-    "ark": {"key": "ARK_API_KEY", "base": "https://ark.ap-southeast.bytepluses.com/api/v3"},
     "evolink": {"key": "EVOLINK_API_KEY", "base": "https://api.evolink.ai/v1"},
-    "fal": {"key": "FAL_KEY", "base": "https://queue.fal.run"},
 }
 MEDIA_EXT = (".mp4", ".mov", ".webm", ".png", ".jpg", ".jpeg", ".webp", ".wav", ".mp3")
 
@@ -55,21 +45,26 @@ def _key(via: str) -> str:
     return val
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        die("Unexpected redirect from generation provider")
+
+
 def _http(method: str, url: str, headers: dict, body: dict | None = None, timeout: int = 90) -> dict:
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method,
                                  headers={"User-Agent": "filmkit/1.3", **headers, "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with urllib.request.build_opener(NoRedirect).open(req, timeout=timeout) as r:
             raw = r.read().decode() or "{}"
     except urllib.error.HTTPError as e:
-        die(f"{method} {url.split('?')[0]} → HTTP {e.code}: {e.read().decode()[:600]}")
+        die(f"{method} {url.split('?')[0]} → HTTP {e.code}")
     except urllib.error.URLError as e:
         raise ConnectionError(str(e))
     try:
         return json.loads(raw)
     except ValueError:  # a gateway page instead of JSON: treat it like a dropped connection
-        raise ConnectionError(f"non-JSON reply from {url.split('?')[0]}: {raw[:120]!r}")
+        raise ConnectionError(f"non-JSON reply from {url.split('?')[0]}")
 
 
 def _value(v: str):
@@ -80,27 +75,16 @@ def _value(v: str):
         return v
 
 
-def _image_ref(src: str, allow_data_uri: bool) -> str:
-    """A URL passes through; a local image or audio file becomes a data URI where allowed."""
-    if src.startswith(("http://", "https://", "data:")):
-        return src
-    p = Path(src).expanduser()
-    if not p.exists():
-        die(f"file not found: {src}")
-    if not allow_data_uri:
-        die(f"this provider needs a public URL for reference files; upload {p.name} and pass the URL")
-    mime = mimetypes.guess_type(p.name)[0] or "image/png"
-    return f"data:{mime};base64,{base64.b64encode(p.read_bytes()).decode()}"
-
-
 HOSTED_TTL_S = 23 * 3600  # EvoLink output links last about 24 hours
 UPLOAD_URL = "https://files-api.evolink.ai/api/v1/files/upload/base64"  # files kept 72 hours
 
 
 def _upload(prod: Production, p: Path) -> str:
     """Upload a local file to EvoLink's file store once; reuse the link until it nearly expires."""
-    import hashlib
-    cache_f = prod.dir("shots") / ".uploads.json"
+    # Store expiring upload URLs outside the project and never include them in the ledger.
+    folder = Path.home() / ".cache" / "filmkit" / hashlib.sha256(str(prod.root.resolve()).encode()).hexdigest()
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    cache_f = folder / "uploads.json"
     cache = json.loads(cache_f.read_text()) if cache_f.exists() else {}
     digest = hashlib.sha1(p.read_bytes()).hexdigest()
     hit = cache.get(digest)
@@ -114,17 +98,19 @@ def _upload(prod: Production, p: Path) -> str:
     d = r.get("data") or {}
     link = d.get("file_url")
     if not link:
-        die(f"EvoLink upload failed: {json.dumps(r)[:400]}")
+        die("EvoLink upload failed")
     cache[digest] = {"url": link, "until": time.time() + 71 * 3600, "file": p.name}
-    cache_f.write_text(json.dumps(cache, indent=1))
+    _atomic_json(cache_f, cache)
     return link
 
 
 def _hosted_ref(prod: Production, src: str, upload: bool = True) -> str:
     """For providers that only take URLs: a take id (S01_t003) or a logged take's file becomes the
     provider link it came from while that link lives; any other local file is uploaded."""
-    if src.startswith(("http://", "https://", "data:")):
+    if src.startswith(("http://", "https://")):
         return src
+    if src.startswith("data:"):
+        die("Use a local reference file instead of inline data")
     p = Path(src).expanduser()
     row = None
     for t in prod.takes():
@@ -140,12 +126,6 @@ def _hosted_ref(prod: Production, src: str, upload: bool = True) -> str:
     if not p.exists():
         die(f"file not found: {src}")
     return _upload(prod, p) if upload else f"<uploaded at run time: {p.name}>"
-
-
-def _video_url(src: str) -> str:
-    if not src.startswith(("http://", "https://")):
-        die(f"video references must be public URLs (upload {Path(src).name} to your storage and pass the link)")
-    return src
 
 
 def _find_media_url(obj) -> str | None:
@@ -203,7 +183,7 @@ def _poll(fetch, done, failed, label: str, max_wait: int = 900, every: int = 5) 
         if st in done:
             return d
         if st in failed:
-            die(f"generation failed: {json.dumps(d)[:600]}")
+            die(f"generation failed ({st})")
         if time.time() - t0 > max_wait:
             die(f"still '{st}' after {max_wait}s. It is still recorded as pending: run `film jobs --resume` later.")
         time.sleep(every)
@@ -217,6 +197,8 @@ def rate_for(via: str, model: str, res: str) -> float | None:
     for key in (f"{via}:{model}:{res}", f"{via}:{model}"):
         if key in rates:
             return rates[key]
+    if model.startswith("happywan-"):
+        return None
     # A key's model part contained in the real id (e.g. "seedance-2-5" in "dreamina-seedance-2-5-260628").
     for key, value in rates.items():
         parts = key.split(":")
@@ -246,72 +228,67 @@ def build_payload(via: str, model: str, prompt: str, images: list[str], image_ro
                   kind: str = "video", audio_refs: list[str] | None = None,
                   audio_role: str = "", video_refs: list[str] | None = None) -> tuple[str, dict]:
     """Return (url, body) for the provider's create call."""
-    base = os.environ.get(f"{via.upper()}_BASE_URL", PROVIDERS[via]["base"]).rstrip("/")
-    if via == "ark":
-        if draft_task:
-            # Promotion: the final inherits prompt, refs, seed, duration, ratio and audio from
-            # the draft. The API rejects those fields here; resolution must be 1080p.
-            body = {"model": model, "content": [{"type": "draft_task", "draft_task": {"id": draft_task}}],
-                    "resolution": res or "1080p"}
-            return f"{base}/contents/generations/tasks", {**body, **params}
-        content = [{"type": "text", "text": prompt}]
-        for i, img in enumerate(images):
-            role = image_role or ("first_frame" if i == 0 else "reference_image")
-            content.append({"type": "image_url", "image_url": {"url": _image_ref(img, True)}, "role": role})
-        for a in audio_refs or []:
-            content.append({"type": "audio_url", "audio_url": {"url": _image_ref(a, True)},
-                            "role": audio_role or "reference_audio"})
-        for v in video_refs or []:
-            content.append({"type": "video_url", "video_url": {"url": _video_url(v)},
-                            "role": "reference_video"})
-        body = {"model": model, "content": content}
-        opt = {"resolution": "480p" if draft else res, "ratio": aspect, "duration": duration,
-               "generate_audio": audio, "seed": int(seed) if seed else None,
-               "draft": True if draft else None, "return_last_frame": True}
-        body.update({k: v for k, v in opt.items() if v not in (None, "")})
-        return f"{base}/contents/generations/tasks", {**body, **params}
-    if via == "evolink":
-        body = {"model": model, "prompt": prompt}
-        if images:
-            body["image_urls"] = [_image_ref(i, False) for i in images]
-        if audio_refs:
-            body["audio_urls"] = [_image_ref(a, False) for a in audio_refs]
-        if video_refs:
-            body["video_urls"] = [_video_url(v) for v in video_refs]
-        if kind == "image":  # size/quality for images go in via --param (e.g. size=1536x1024)
-            return f"{base}/images/generations", {**body, "n": 1, **params}
-        if "gemini-omni" in model:
-            # Gemini Omni: `resolution` (not `quality`), sound always on (no audio field), and
-            # edit / extend / upscale follow the input video's shape and length.
-            follows_input = any(m in model for m in ("video-edit", "video-extend", "video-upscale"))
-            opt = {"duration": None if ("video-edit" in model or "video-upscale" in model) else duration,
-                   "resolution": res, "aspect_ratio": "auto" if follows_input else aspect,
-                   "seed": int(seed) if seed else None}
-            body.update({k: v for k, v in opt.items() if v not in (None, "")})
-            return f"{base}/videos/generations", {**body, **params}
-        # image-to-video takes its shape from the start frame (EvoLink rejects anything but "adaptive");
-        # Kling 4 rejects any sound field (HTTP 400)
-        opt = {"duration": duration, "quality": res,
-               "aspect_ratio": "adaptive" if "image-to-video" in model else aspect,
-               "generate_audio": None if "kling-v4" in model else audio,
+    if via != "evolink" or os.environ.get("EVOLINK_BASE_URL"):
+        die("Use the official EvoLink gateway")
+    if not re.fullmatch(r"[a-zA-Z0-9_.-]+", model):
+        die("Specify a valid model ID")
+    if draft or draft_task or audio_role:
+        die("No linked promotion or custom audio roles here. Use an explicit resolution.")
+    base = PROVIDERS["evolink"]["base"]
+    allowed = {"quality", "size", "resolution"} if kind == "image" else set()
+    if params.keys() - allowed or any(not isinstance(v, str) for v in params.values()):
+        die("Unsupported parameter or attempt to override a priced field")
+    body = {"model": model, "prompt": prompt}
+    if images:
+        body["image_urls"] = images
+    if audio_refs:
+        body["audio_urls"] = audio_refs
+    if video_refs:
+        body["video_urls"] = video_refs
+    if kind == "image":
+        if audio_refs or video_refs or image_role or duration is not None or audio is not None:
+            die("Unexpected video options for a still")
+        return f"{base}/images/generations", {**body, "n": 1, **params}
+    if duration is not None and duration <= 0:
+        die("Duration must be positive")
+    if image_role and model != "happywan-1.0-image-to-video":
+        die("This route cannot assign an image role")
+    if model.startswith("happywan-"):
+        if res not in ("480p","720p","1080p") or not duration or not 2 <= duration <= 45:
+            die("HappyWan needs 2 to 45 seconds at 480p, 720p or 1080p")
+        if seed or aspect not in ("adaptive","16:9","9:16","4:3","3:4","1:1","21:9"):
+            die("Unsupported HappyWan seed or aspect")
+        if model == "happywan-1.0-image-to-video":
+            if not 1 <= len(images) <= 2 or audio_refs or video_refs or image_role not in ("","first_frame","last_frame"):
+                die("Use a start and/or end image only")
+            if image_role == "last_frame" and len(images) != 1:
+                die("A last frame alone takes one image")
+            body.pop("image_urls")
+            body["image_end" if image_role == "last_frame" else "image_start"] = images[0]
+            if len(images) == 2:
+                body["image_end"] = images[1]
+        elif model == "happywan-1.0-reference-video":
+            if not (images or video_refs) or len(images)>50 or len(audio_refs or [])>10 or len(video_refs or [])>10:
+                die("Use 1 or more visual references, at most 50 images, 10 audio and 10 video files")
+        elif model != "happywan-1.0-text-to-video" or images or audio_refs or video_refs:
+            die("Unsupported HappyWan route or reference combination")
+    if "gemini-omni" in model:
+        # Gemini Omni: `resolution` (not `quality`), sound always on (no audio field), and
+        # edit / extend / upscale follow the input video's shape and length.
+        follows_input = any(m in model for m in ("video-edit", "video-extend", "video-upscale"))
+        opt = {"duration": None if ("video-edit" in model or "video-upscale" in model) else duration,
+               "resolution": res, "aspect_ratio": "auto" if follows_input else aspect,
                "seed": int(seed) if seed else None}
         body.update({k: v for k, v in opt.items() if v not in (None, "")})
         return f"{base}/videos/generations", {**body, **params}
-    # fal: field names differ per model; the common ones here, the rest via --param.
-    body = {"prompt": prompt}
-    if images:
-        refs = [_image_ref(i, True) for i in images]
-        body["image_url"] = refs[0]
-        if len(refs) > 1:
-            body["image_urls"] = refs
-    if audio_refs:
-        body["audio_url"] = _image_ref(audio_refs[0], True)
-    if video_refs:
-        body["video_url"] = _video_url(video_refs[0])
-    opt = {"duration": duration, "resolution": res, "aspect_ratio": aspect,
-           "generate_audio": audio, "seed": int(seed) if seed else None}
+    # image-to-video takes its shape from the start frame (EvoLink rejects anything but "adaptive");
+    # Kling 4 rejects any sound field (HTTP 400)
+    opt = {"duration": duration, "quality": res,
+           "aspect_ratio": "adaptive" if "image-to-video" in model else aspect,
+           "generate_audio": None if "kling-v4" in model else audio,
+           "seed": int(seed) if seed else None}
     body.update({k: v for k, v in opt.items() if v not in (None, "")})
-    return f"{base}/{model}", {**body, **params}
+    return f"{base}/videos/generations", {**body, **params}
 
 
 def generate(prod: Production, shot: str, via: str, model: str, prompt_file: str | None,
@@ -342,142 +319,144 @@ def generate(prod: Production, shot: str, via: str, model: str, prompt_file: str
         if not pf.exists():
             die(f"prompt file not found: {prompt_file}")
         prompt = pf.read_text(encoding="utf-8").strip()
-    draft_task = None
-    cost_duration = float(duration or 0)
-    if from_draft:
-        if via != "ark":
-            die("--from-draft is a ModelArk feature (linked draft→final). Elsewhere: lock the prompt, "
-                "start frame and seed from the draft and render again, or upscale the locked draft.")
-        src = next((t for t in prod.takes() if t["take"].upper() == from_draft.upper()), None)
-        if not src or not src.get("job"):
-            die(f"{from_draft} has no provider job id in takes.csv (was it generated with film gen --via ark --draft?)")
-        draft_task = src["job"]
-        model = model or src["model"]
-        prompt_file = prompt_file or src["prompt"]
-        res = res or "1080p"
-        cost_duration = cost_duration or to_float(src.get("duration_s"))  # the final inherits it
-        if src.get("verdict") != "select":
-            print(f"note: {from_draft} is not rated 'select'. Promote only drafts you have approved.")
-    if not prompt and not draft_task:
-        die("--prompt-file is required (prompts live in files so every take is reproducible)")
-    stage = stage or ("draft" if draft else "final" if from_draft else "draft")
-    if draft:
-        res = "480p"  # Seedance 2.5 drafts are always 480p
-    aspect = aspect or prod.cfg["aspect"]
-    payload_images = [_hosted_ref(prod, i, not dry_run) for i in images] if via == "evolink" else images
-    if via == "evolink":
-        audio_refs = [_hosted_ref(prod, a, not dry_run) for a in audio_refs or []]
-        # a take id or local clip becomes a link (Gemini Omni extend/edit/upscale, reference videos)
-        video_refs = [_hosted_ref(prod, v, not dry_run) for v in video_refs or []]
-    url, body = build_payload(via, model, prompt, payload_images, image_role, duration, res, aspect,
-                              audio, seed, draft, draft_task, dict(extra), kind, audio_refs, audio_role,
-                              video_refs)
+    if not prompt or not re.fullmatch(r"[A-Za-z0-9_-]+", shot) or count < 1 or from_draft:
+        die("Supply a shot ID, a prompt and a positive count. Linked promotion is unsupported.")
+    refs = images + (audio_refs or []) + (video_refs or [])
+    for src in refs:
+        if src.startswith(("http://", "https://")) and not urlsplit(src).hostname:
+            die("Invalid reference URL")
+    def request(upload):
+        def resolve(items):
+            return [_hosted_ref(prod, item, upload) for item in items or []]
+        return build_payload(via, model, prompt, resolve(images), image_role, duration, res,
+                             aspect or prod.cfg["aspect"], audio, seed, draft, None, extra, kind,
+                             resolve(audio_refs), audio_role, resolve(video_refs))
+
+    url, body = request(False)
+    rate = rate_for(via, model, res) if kind == "video" and res and not video_refs else None
+    estimate = math.ceil((rate or 0) * (duration or 0) * 100) / 100
+    amount = to_float(cost) if cost else estimate
+    if cost and (not math.isfinite(amount) or amount <= 0 or amount < estimate):
+        die("Invalid per-take reservation or below estimated cost")
+    if amount:
+        amount = math.ceil(round(amount * 100, 8)) / 100
+        print(f"Reserve USD {count * amount:.2f} for {count} take(s), estimated.")
+    else:
+        print("Cost unknown. Specify a director-approved --cost in USD per take.")
     if dry_run:
-        shown = json.loads(json.dumps(body))
-        for c in shown.get("content", []):
-            for key in ("image_url", "audio_url"):
-                if isinstance(c, dict) and key in c and c[key]["url"].startswith("data:"):
-                    c[key]["url"] = c[key]["url"][:40] + "…"
-        for k in ("image_url", "image_urls", "audio_url", "audio_urls"):
-            v = shown.get(k)
-            if isinstance(v, str) and v.startswith("data:"):
-                shown[k] = v[:40] + "…"
-            elif isinstance(v, list):
-                shown[k] = [x[:40] + "…" if isinstance(x, str) and x.startswith("data:") else x for x in v]
+        shown = dict(body)
+        for k in ("image_start", "image_end", "image_urls", "video_urls", "audio_urls"):
+            if k in shown:
+                def safe(v):
+                    return "[private reference]" if "?" in v or "#" in v or "@" in v else v
+                shown[k] = [safe(v) for v in shown[k]] if isinstance(shown[k], list) else safe(shown[k])
         print(f"POST {url}\n{json.dumps(shown, indent=2, ensure_ascii=False)}")
         return []
-
-    key = _key(via)
-    headers = {"Authorization": f"Key {key}"} if via == "fal" else {"Authorization": f"Bearer {key}"}
-    rate = rate_for(via, model, res)
-    if not cost and rate is None:
-        print("warning: no price known for this model/resolution. Pass --cost or add it to "
-              "filmkit/rates.json, otherwise your cost report under-counts.")
+    if not amount:
+        die("Missing cost reservation")
+    headers = {"Authorization": f"Bearer {_key(via)}"}
     rows = []
-    for n in range(count):
-        print(f"[{n + 1}/{count}] {via} {model} {res or ''} {'DRAFT' if draft else ''}".rstrip())
-        created = _http("POST", url, headers, body)
-        job = created.get("request_id" if via == "fal" else "id", "")
-        rec = {"job": job, "shot": shot, "via": via, "model": model, "stage": stage, "res": res,
-               "mode": mode or ("draft→final" if draft_task else "draft" if draft else ""),
-               "prompt": str(prompt_file or ""), "refs": " ".join(images + (audio_refs or []) + (video_refs or [])),
-               "seed": seed, "cost": cost, "rate": rate, "duration": cost_duration,
-               "notes": f"from {from_draft}" if from_draft else "",
-               "poll": created.get("status_url") if via == "fal" else
-                       f"{url}/{job}" if via == "ark" else f"{url.rsplit('/', 2)[0]}/tasks/{job}",
-               "response": created.get("response_url", "")}
-        # Record the job before waiting: if this command is interrupted, `film jobs --resume`
-        # finishes it (the provider is already billing for it).
-        _pending(prod, add=rec)
-        result = created if via == "evolink" and (created.get("results") or created.get("data")) \
-            else _wait(rec, headers)
-        rows.append(_finish(prod, rec, result))
+    with production_lock(prod):
+        budget = to_float(prod.cfg.get("budget_usd"))
+        if not math.isfinite(budget) or budget <= 0 or round(committed(prod) + count * amount, 8) > budget:
+            die("Batch exceeds the available production budget including pending jobs")
+        # Preflight already validated every reference, role and priced field.
+        url, body = request(True)
+        for _ in range(count):
+            rec = dict(job="unconfirmed-"+uuid.uuid4().hex, shot=shot, via=via, model=model,
+                       stage=stage or "draft", res=res, mode=mode, prompt=prod.rel(Path(prompt_file)),
+                       refs=" ".join("[remote]" if "://" in x else x for x in refs),
+                       seed=seed, cost=amount, duration=duration, notes="estimated USD")
+            pending = _pending(prod)
+            pending.append(rec)
+            _save_pending(prod, pending)
+            created = _http("POST", url, headers, body)
+            rec["job"] = _task_id(created.get("id"))
+            _save_pending(prod, pending)
+            result = created if created.get("results") else _wait(rec, headers)
+            rows.append(_finish(prod, rec, result))
     return rows
 
 
-def _pending_file(prod: Production) -> Path:
-    return prod.dir("shots") / ".pending_jobs.json"
+def _atomic_json(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as f:
+        json.dump(data, f)
+        f.flush()
+        os.fsync(f.fileno())
+    Path(f.name).replace(path)
 
 
-def _pending(prod: Production, add: dict | None = None, remove: str | None = None) -> list[dict]:
-    f = _pending_file(prod)
-    jobs = json.loads(f.read_text()) if f.exists() else []
-    if add:
-        jobs.append(add)
-    if remove:
-        jobs = [j for j in jobs if j["job"] != remove]
-    if add or remove:
-        f.write_text(json.dumps(jobs, indent=1))
-    return jobs
+def _pending(prod):
+    path = prod.dir("shots") / ".pending_jobs.json"
+    return json.loads(path.read_text()) if path.exists() else []
 
 
-def _wait(rec: dict, headers: dict) -> dict:
-    via, label = rec["via"], rec["job"][:14]
-    if via == "fal":
-        _poll(lambda: _http("GET", rec["poll"], headers), {"completed"}, {"failed", "error"}, label)
-        return _http("GET", rec["response"], headers)
-    if via == "ark":
-        return _poll(lambda: _http("GET", rec["poll"], headers), {"succeeded"},
-                     {"failed", "cancelled", "expired"}, label)
-    return _poll(lambda: _http("GET", rec["poll"], headers),
-                 {"completed", "succeeded", "success"}, {"failed", "error"}, label)
+def _save_pending(prod, jobs):
+    _atomic_json(prod.dir("shots") / ".pending_jobs.json", jobs)
 
 
-def _finish(prod: Production, rec: dict, result: dict) -> dict:
-    media = _find_media_url(result.get("content", result) if rec["via"] == "ark" else result)
-    if not media:
-        die(f"finished but no media URL found in the response: {json.dumps(result)[:600]}")
-    ext = Path(media.split("?")[0]).suffix.lower() or ".mp4"
-    with tempfile.TemporaryDirectory() as tmp:
-        local = Path(tmp) / f"out{ext}"
-        _download(media, local)
-        dur_s = rec["duration"] or result.get("duration") or 0
-        spent = rec["cost"] or (f"{rec['rate'] * float(dur_s):.2f}" if rec["rate"] and dur_s else "")
-        row = add_take(prod, rec["shot"], str(local), stage=rec["stage"], tool=rec["via"], model=rec["model"],
-                       mode=rec["mode"], res=rec["res"], cost=spent, prompt=rec["prompt"], refs=rec["refs"],
-                       seed=str(result.get("seed", rec["seed"]) or ""), move=True, notes=rec["notes"])
-    rows_all = prod.takes()
-    for r in rows_all:
-        if r["take"] == row["take"]:
-            r["job"] = rec["job"]
-            r["source_url"], r["source_at"] = media, str(int(time.time()))
-    prod.save_takes(rows_all)
-    _pending(prod, remove=rec["job"])
-    row["job"] = rec["job"]
-    print(f"  logged {row['take']} → {row['file']}" + (f"  (${to_float(row['cost_usd']):.2f})" if row["cost_usd"] else ""))
+def committed(prod):
+    rows = prod.takes()
+    logged = {r.get("job") for r in rows}
+    total = sum(max(0., to_float(r["cost_usd"])) for r in rows)
+    for rec in _pending(prod):
+        if rec["job"] in logged:
+            continue
+        reserved = to_float(rec.get("cost")) or to_float(rec.get("rate")) * to_float(rec.get("duration"))
+        if not math.isfinite(reserved) or reserved <= 0:
+            die("Reconcile unpriced pending jobs before spending")
+        total += reserved
+    return total
+
+
+def _task_id(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,200}", value):
+        die("Invalid task ID. Reconcile the pending job before continuing.")
+    return value
+
+
+def _wait(rec, headers):
+    job = _task_id(rec["job"])
+    if rec["via"] != "evolink" or job.startswith("unconfirmed-") or os.environ.get("EVOLINK_BASE_URL"):
+        die("Reconcile this job manually. No automatic resubmission.")
+    url = PROVIDERS["evolink"]["base"] + "/tasks/" + job
+    return _poll(lambda: _http("GET", url, headers),
+                 {"completed", "succeeded", "success"}, {"failed", "error", "cancelled"}, job[:14])
+
+
+def _finish(prod, rec, result):
+    row = next((r for r in prod.takes() if r.get("job") == rec["job"]), None)
+    if not row:
+        media = _find_media_url(result.get("results") or result)
+        if not media or not media.startswith("https://"):
+            die("Missing HTTPS media URL. Keep this job for recovery.")
+        ext = Path(urlsplit(media).path).suffix.lower()
+        with tempfile.TemporaryDirectory() as tmp:
+            local = Path(tmp) / ("out" + (ext if ext in MEDIA_EXT else ".mp4"))
+            _download(media, local)
+            duration = rec.get("duration") or result.get("duration") or 0
+            spent = rec.get("cost") or to_float(rec.get("rate")) * to_float(duration)
+            row = add_take(prod, rec["shot"], str(local), stage=rec["stage"], tool=rec["via"],
+                           model=rec["model"], mode=rec["mode"], res=rec["res"], cost=spent,
+                           prompt=rec["prompt"], refs=rec["refs"], seed=str(result.get("seed", rec["seed"])),
+                           move=True, notes=rec["notes"], job=rec["job"])
+    _save_pending(prod, [j for j in _pending(prod) if j["job"] != rec["job"]])
+    print(f"Logged {row['take']} in {row['file']}")
     return row
 
 
 def jobs(prod: Production, resume: bool = False) -> None:
-    """List generations submitted but not yet logged; --resume waits for them and logs them."""
     load_env()
-    pending = _pending(prod)
-    if not pending:
-        print("no pending jobs")
-        return
-    for rec in pending:
-        print(f"{rec['job']}  {rec['shot']}  {rec['via']} {rec['model']} {rec['res']}  {rec['stage']}")
-        if resume:
-            key = _key(rec["via"])
-            headers = {"Authorization": f"Key {key}"} if rec["via"] == "fal" else {"Authorization": f"Bearer {key}"}
-            _finish(prod, rec, _wait(rec, headers))
+    with production_lock(prod):
+        pending = _pending(prod)
+        if not pending:
+            print("no pending jobs")
+        for rec in pending:
+            print(f"{rec['job']}  {rec['shot']}  {rec['via']} {rec['model']}")
+            if not resume:
+                continue
+            if rec["via"] != "evolink" or rec["job"].startswith("unconfirmed-"):
+                print("Requires manual reconciliation. No resubmission.")
+                continue
+            done = any(r.get("job") == rec["job"] for r in prod.takes())
+            _finish(prod, rec, {} if done else _wait(rec, {"Authorization": f"Bearer {_key('evolink')}"}))

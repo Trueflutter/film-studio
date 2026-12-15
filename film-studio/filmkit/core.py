@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+from contextlib import contextmanager
 import datetime as dt
 import json
 import os
@@ -265,3 +266,20 @@ def to_float(v, default: float = 0.0) -> float:
         return float(str(v).replace("$", "").strip() or default)
     except ValueError:
         return default
+
+
+@contextmanager
+def production_lock(prod):
+    """Serialize paid work, recovery and manual take mutations, including on Windows."""
+    with (prod.dir("shots") / ".film-lock").open("a+b") as lock:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            die("Another operation owns this production. Wait for it to finish.")
+        yield
