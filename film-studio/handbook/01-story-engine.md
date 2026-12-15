@@ -141,3 +141,7 @@ Scores: audience 1, insight 1, proposition 2, product truth 1, hook 1, tension 1
 2. **Kill three (15 min).** Pressure-test three of your seeds in 5 minutes each. Kill two.
 3. **Subtext pass (10 min).** Rewrite every line of your script that states a feeling.
 4. **Rival test (10 min).** Swap the product in your ad concept for a competitor's. If it still works, find the product truth that only yours has.
+
+## Story test
+
+Remove the invitation. What does the character need, what choice costs them something, and what does the viewer understand before the character admits it? One example is a parent so moved by an advert for the family car that he refuses to sell it. If the film falls apart without the product line, revise the story before paying for a shot.

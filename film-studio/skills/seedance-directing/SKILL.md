@@ -39,7 +39,7 @@ Keep what works. Regenerate only what doesn't.
 - **Cast in motion.** For anyone who appears in video, a 5 s screen test at 1080p (text-to-video, a locked camera, a close-up, a slow head turn from three-quarter to the lens to the other side with a hold at each angle) and frames cut from it make the face pack. Frames from video read as filmed; generated stills read as stock photography, and as a start frame they carry that look into the shot.
 - **An asset kit per character.** A front, side and back turnaround on a neutral background (face blanked or tiny on the body views), a separate face close-up, and a short voice clip if they speak. Optional: a six-panel grid of angles to fit many views into one reference slot.
 - **Marks live on the face reference; today's state lives in the words.** A scar, mole, birthmark or tattoo goes on the face close-up, drawn at the age you want: the video copies it faithfully, mistakes included, while words alone get the model's default (a fresh red cut in 4 of 4 text-only takes in our look test, a healed line with a reference). Video makes marks stronger (a faint healed scar came back as a bright white stroke; two specks on the reference became extra scars), so imperfection stays quiet: small irregularities read as real, one dramatic mark reads as make-up, and a scar or tattoo appears only when the story needs it. Keep flour, sweat, mud and the day's makeup off the reference and write them per shot, mostly on hands, forearms and clothes. Judge a reference-to-video face on its features, not its skin finish: a plastic-skinned still gave natural skin in motion. A start frame is different: its finish carries.
-- **A reference budget per route.** Dreamina caps a generation at 12 files; EvoLink reference-to-video is reliable with 1-8 images; check `list_capabilities` on Aristotto. Merge angles into grids and drop the least useful reference before you drop a role line.
+- **A reference budget per route.** Dreamina caps a generation at 12 files; EvoLink reference-to-video is reliable with 1-8 images. Merge angles into grids and drop the least useful reference before you drop a role line.
 
 ## 2. The coverage pass (dialogue and multi-angle scenes)
 
@@ -50,13 +50,13 @@ Keep what works. Regenerate only what doesn't.
 
 Shots from one coverage pass share light, wardrobe and set, so they cut as one scene, and short generations hold a performance better than long ones.
 
-**Draft to final on routes without a seed or a linked draft** (Aristotto, EvoLink): the final is a new roll, so it can lose the approved draft's composition. Harvest the draft's frames at each cut and give them to the final as start frames or composition references with that role stated.
+**Draft to final on routes without a seed or a linked draft** (EvoLink CLI): the final is a new roll, so it can lose the approved draft's composition. Harvest the draft's frames at each cut and give them to the final as start frames or composition references with that role stated.
 
 ## 3. The prompt
 
 Write every shot or sequence in the block anatomy: `references/prompt-anatomy.md`. A full original example: `references/worked-example.md`.
 
-**Length follows the number of decisions.** A single 4-5 s shot: up to about 500 words. A 6-10 s sequence of 3-5 shots: 800-1,000 words. Every sentence is a physical decision; no quality words anywhere ("cinematic", "stunning", "8k", "masterpiece", "hyper-realistic"). **Aristotto caps a Seedance prompt at 6,000 characters** (about 1,000 words); stay under it. If a route truncates or rejects the prompt, cut in this order: repeated LOCK lines, then AUDIO detail, then the spatial-map prose. Never cut a shot's CAMERA, ACTION or TIMING.
+**Length follows the number of decisions.** A single 4-5 s shot: up to about 500 words. A 6-10 s sequence of 3-5 shots: 800-1,000 words. Every sentence is a physical decision; no quality words anywhere ("cinematic", "stunning", "8k", "masterpiece", "hyper-realistic").
 
 ### Writing rules
 
@@ -105,7 +105,7 @@ Write every shot or sequence in the block anatomy: `references/prompt-anatomy.md
 - [ ] Faces three-quarter unless it is a presenter.
 - [ ] Every performance beat has a state, its signs, a region and a window with an end.
 - [ ] Cuts on whole seconds; shot lengths uneven and the payoff the longest (finished in the edit).
-- [ ] Under the route's prompt cap (6,000 characters on Aristotto).
+- [ ] Within the current EvoLink prompt limit for the chosen model.
 - [ ] Screen sides and hands are mapped where they matter.
 - [ ] The music lock is stated twice if music goes on in post; each shot has its own diegetic sound.
 - [ ] No quality adjectives, no generated text, logos or UI, no real person's name.
@@ -113,7 +113,6 @@ Write every shot or sequence in the block anatomy: `references/prompt-anatomy.md
 
 ## Routes (check your tool's live capabilities first)
 
-- **Aristotto Seedance 2.5** (the course default): `reference-to-video` for character packs; `image-to-video` from a harvested or painted frame. Prompts up to 6,000 characters. No seed: anchor the final on harvested frames.
 - **EvoLink Seedance 2.5** (fallback): the same rows; 1-8 reference images are reliable.
 - **Dreamina, Omni reference** (the Nexus route): up to 12 files, 10 s per generation; a video slot can carry a voice clip used only for its sound.
 - **Voice:** on routes with an audio slot, `@audio1` with the line padded to the clip length (`performance-voice`); where only video slots exist, a clip whose only job is its sound ("use only its sound, never any picture from it").
@@ -123,3 +122,7 @@ Write every shot or sequence in the block anatomy: `references/prompt-anatomy.md
 - **Nexus** (Dreamina, 720p): the method behind a series with 62 million views.
 - **Our A/B** (31 October 2026, Seedance 2.5 text-to-video, the same scene and character, 5 takes): with the directed prompt the character was three-quarter or in profile, looking at what she reacted to, framed off-centre in motivated light, in 3 of 3 takes. With the short prompt she was front-on, centred, looking into the lens and ending in a presenter pose in 2 of 2, despite "she doesn't look at the camera". Sub-second cut times were not honoured (hence whole-second cuts), and wardrobe drifted with text alone in both arms (use reference images for clothes). The winning prompt and its result: `references/tested-example.md`.
 - **Our look test** (31 October 2026, the same scene, 7 takes): words carried the casting and the moment (a more particular face, sheen, flour on the forearms) but drew the old scar as a fresh red cut in 4 of 4 text-only takes, once on the nose. With a face reference, 0 of 3 takes drew a fresh cut and the healed line showed in 2 of 2; the reference's paste-like flour came back on her face too. The director's verdict on the reference takes: the marks were too intense. The faint healed scar came back as a bright white stroke, two specks on the reference became extra scars, and the flour read as make-up. The most natural face was the one whose mark barely showed.
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

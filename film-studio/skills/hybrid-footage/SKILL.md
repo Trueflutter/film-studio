@@ -5,7 +5,7 @@ description: Combines real footage with generated footage - shooting for the mod
 
 # Hybrid footage
 
-Read `${CLAUDE_PLUGIN_ROOT}/handbook/11-hybrid-filmmaking.md` (and `10-planning-and-previs.md` for render-to-real). Current engines and limits: `16-tool-landscape.md`.
+Read `../../handbook/11-hybrid-filmmaking.md` (and `10-planning-and-previs.md` for render-to-real). Current engines and limits: `16-tool-landscape.md`.
 
 ## Before anything: consent
 
@@ -38,3 +38,7 @@ Light direction and colour · black levels · grain and sharpness · edges and h
 ## When not to go hybrid
 
 When the shot works fine generated, when the real footage is shaky, badly lit or variable frame rate, when the transformation is so large that nothing of the source survives, or when consent is unclear.
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

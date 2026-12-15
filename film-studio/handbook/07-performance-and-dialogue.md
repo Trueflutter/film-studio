@@ -245,7 +245,7 @@ Commands:
 film take add S05 ~/Downloads/maya_s05_a.mp4 --stage draft --tool higgsfield --model seedance-2.0 --mode ref --res 480p --prompt 04_shots/S05/prompt_v2.md
 
 # or by API: inspect the request first (audio-reference field names and roles differ per provider; check the model page)
-film gen S05 --via ark --model <seedance-2.5-id> --prompt-file 04_shots/S05/prompt_v2.md --image 02_design/characters/maya/refs/face_34.png --image 02_design/locations/kitchen_dawn.png --image-role reference_image --audio-ref 05_sound/dialogue/S05_line_ref.wav --draft --duration 6 --dry-run
+film gen S05 --model happywan-1.0-reference-video --prompt-file 04_shots/S05/prompt_v2.md --image 02_design/characters/maya/refs/face_34.png --audio-ref 05_sound/dialogue/S05_line_ref.wav --res 720p --duration 6 --dry-run
 
 # did the lips say the script?
 film captions transcribe 04_shots/S05/takes/S05_t002.mp4 --lang en
@@ -254,8 +254,8 @@ film captions transcribe 04_shots/S05/takes/S05_t002.mp4 --lang en
 film take rate S05_t001 reject --fail SYNC --note "lips late from 3.5 s, growing drift"
 film take rate S05_t002 select --note "audio nudged +160 ms in the edit"
 
-# promote the locked draft
-film gen S05 --via ark --model <seedance-2.5-id> --from-draft S05_t002
+# Keep the selected take for editing.
+
 ```
 
 ## Drills

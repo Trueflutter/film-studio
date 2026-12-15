@@ -5,7 +5,7 @@ description: Quality control and delivery - runs `film qc` machine checks (frame
 
 # QC and delivery
 
-Read `${CLAUDE_PLUGIN_ROOT}/handbook/14-qc-and-delivery.md` first.
+Read `../../handbook/14-qc-and-delivery.md` first.
 
 ## 1. Machine checks
 
@@ -15,7 +15,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/handbook/14-qc-and-delivery.md` first.
 
 ## 2. The viewing protocol (the director watches; you record)
 
-You can't watch or listen, so run the protocol with the director and write their answers into the QC file:
+Review available sound and motion. Record your observations separately from the director's responses in the QC file.
 1. once full screen with sound, no stopping: gut reaction first;
 2. once muted: does the picture tell the story?
 3. once with eyes closed: does the sound tell it?
@@ -42,3 +42,11 @@ Order fixes by severity, then cheapest first (cut or trim → post fix → re-mi
 - `07_delivery/delivery.md`: deliverables table ticked, AI disclosure planned per platform, provenance log complete (tool, model, plan/licence, date, permitted use, receipts), consent forms for any real person's face or voice.
 - Re-run `film qc` on each deliverable.
 - Finally `film cost --save` and prompt the director to write `07_delivery/wrap.md`.
+
+## Evidence
+
+Record the time windows actually reviewed, audio coverage, point of emotional change and any uncertainty. Check that generation and licensing records support the closing claim. Never infer playback quality from a contact sheet.
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

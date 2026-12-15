@@ -179,13 +179,13 @@ film take add S05 04_shots/S05/look_v3.png --stage still --tool gpt-image --mode
 film take add S05 restyle_a.mp4 --stage draft --tool runway --model aleph-2 --mode v2v \
   --cost <what you paid> --prompt 04_shots/S05/prompt_v2.md
 film take rate S05_t003 reject --fail IDENTITY --note "jaw reshapes on the turn at 2.1 s"
-film gen S05 --via fal --model <v2v endpoint id> --prompt-file 04_shots/S05/prompt_v2.md \
-  --image 04_shots/S05/look_v3.png --param video_url=<source clip url> --dry-run
+film gen S05 --model gemini-omni-1.2-flash-video-edit --video-ref 04_shots/S05/source/take3.mp4 --prompt-file 04_shots/S05/prompt_v2.md --res 720p --dry-run
+
 film contact --shot S05                                     # every attempt side by side
 film dailies
 ```
 
-Field names differ between fal endpoints: check the model page and `--dry-run` before you spend.
+EvoLink routes differ, so check the model page and `--dry-run` before you spend.
 
 ## Drills
 

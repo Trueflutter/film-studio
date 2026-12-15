@@ -5,7 +5,7 @@ description: Plans and builds the soundtrack - scene-by-scene sound plan, room t
 
 # Sound design
 
-Read `${CLAUDE_PLUGIN_ROOT}/handbook/08-sound.md` first. Model audio is a guide track, not the mix.
+Read `../../handbook/08-sound.md` first. Model audio is a guide track, not the mix.
 
 ## 1. The plan (`05_sound/sound_plan.md`)
 
@@ -48,4 +48,8 @@ Targets: social -14 LUFS, web -16, broadcast -23 (EBU R128), true peak ≤ -1 dB
 | clicks at cuts | 30 ms fades at every join (`film assemble` does this) |
 | levels jump between clips | normalise dialogue once over the assembled stem, not per clip |
 
-You can't listen: ask the director what they hear, and use `film qc` numbers (loudness, dead air) as evidence.
+Listen where possible, flag any gaps and use `film qc` numbers (loudness, dead air) as evidence.
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

@@ -246,15 +246,13 @@ Students over-plan easy pieces and under-plan hard ones. A 15-30 s piece with on
 ```
 film boards                                    # printable storyboard.html
 film animatic --audio 05_sound/temp/temp_mix.wav    # timed animatic in 03_board/
-film gen S04 --via ark --model <seedance-2.5 id> --prompt-file 04_shots/S04/prompt_v1.md \
-  --image 04_shots/S04/start_frame.png --draft --duration 5 --count 2
-film gen S07 --via fal --model <render-to-real endpoint id> --prompt-file 04_shots/S07/prompt_v1.md \
-  --image 04_shots/S07/keyframe_f1.png --param video_url=<playblast url> --dry-run
+film gen S04 --model happywan-1.0-image-to-video --prompt-file 04_shots/S04/prompt_v1.md --image 04_shots/S04/start_frame.png --duration 5 --res 480p --dry-run
+
 film frames 04_shots/S01/takes/<take file>.mp4 --every 0.5
 film cost
 ```
 
-Field names differ between fal endpoints: check the model page and `--dry-run` before you spend.
+EvoLink routes differ, so check the model page and `--dry-run` before you spend.
 
 ## Drills
 

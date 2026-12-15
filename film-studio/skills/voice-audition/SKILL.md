@@ -60,3 +60,7 @@ It reads the record `read` saved next to the audio, so the model that really voi
 ## Commands
 
 `check`, `voices`, `audition`, `read`, `tighten`, `verify`, `save`, `board DIR` (rebuild a board). Run any with `--help`. Needs Python 3 and ffmpeg (`brew install ffmpeg`).
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

@@ -94,3 +94,7 @@ What changed: a named lens and height (2), a locked camera (3), a motivated sour
 2. **One lever at a time (20 min).** Take a flat shot and improve it by changing only lever 1 (light), then only lever 3 (camera), then only lever 6 (behaviour). Which moved belief most?
 3. **Sound test (10 min).** Play one of your shots muted, then with room tone and one foley hit. Note how much more you believe the second.
 4. **Native vs anchor (20 min).** One B-roll shot both ways; judge in motion, full screen.
+
+## A fair portrait test
+
+Use a short motion test, extract a clean frame, then recreate the same composition through an image model. Animate each with identical wording and settings. Compare in random order and include rejected attempts in the cost. Check skin during head turns, eyelids, mouth shape, eyeline and continuity. One pair can guide this scene. It cannot establish a universal winner.

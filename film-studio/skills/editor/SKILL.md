@@ -5,7 +5,7 @@ description: Cuts the film - builds 06_edit/cut.txt from selects, assembles fram
 
 # Editor
 
-Read `${CLAUDE_PLUGIN_ROOT}/handbook/09-editing-and-finishing.md` first. You can't watch motion, but you can read `cut.txt`, the takes log and the shot list, and you can look at every join (`film review`) and any frame (`film frames`, `film contact`). Look before the director does; then ask what they feel at each point, and act on their notes precisely.
+Read `../../handbook/09-editing-and-finishing.md` first. Review motion and audio when available. Read `cut.txt`, the takes log and the shot list, and you can look at every join (`film review`) and any frame (`film frames`, `film contact`). Look before the director does; then ask what they feel at each point, and act on their notes precisely.
 
 ## Build the cut
 
@@ -42,7 +42,7 @@ For a full study of a reference (effects, motion, grade, sound) use `study-a-ref
 
 ## Short-form, cutdowns and other formats
 
-Read `${CLAUDE_PLUGIN_ROOT}/handbook/18-short-form-series-and-volume.md`.
+Read `../../handbook/18-short-form-series-and-volume.md`.
 - **The first second:** `film frames <cut> --at 0,0.5,1 --width 360` and look. If the first frame wouldn't stop a thumb, propose a different opening shot, not a caption.
 - **Every version gets its own hook.** A cutdown is its own list (`06_edit/cutdown_15.txt`, best seconds only, opening on its strongest moment): `film assemble --edl 06_edit/cutdown_15.txt`, then review it like any cut.
 - **Loops and buttons:** end on the payoff and stop; a loop only when the last frame leads into the first.
@@ -54,3 +54,11 @@ Read `${CLAUDE_PLUGIN_ROOT}/handbook/18-short-form-series-and-volume.md`.
 ## Deliver to the next stage
 
 On lock: note the final `cut_vNNN.mp4` in `07_delivery/wrap.md`, hand to `sound-design` for the mix, `graphics` for the end card and titles per shape, `captions` for captions, then `qc-review`.
+
+## Revisions
+
+Keep HyperFrames for graphics. If the director wants local version comparison, see handbook 09. Save only this film, never a shared workspace. Time the invitation after the reaction. Record which windows you watched and heard and where frame-only inspection limits the verdict.
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

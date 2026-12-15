@@ -55,3 +55,7 @@ Write each technique as a card in STUDY.md (template: `reference/recipe-card.md`
 ## 5. Hand over
 
 STUDY.md ends with the recipe in plain words, reusable on every video in that style, for example: "Cuts every 0.8 s in the hook, then 2 s. Each line of text arrives on a 0.35 s back-out ease and leaves before the next. A white flash frame on every beat. Warm and contrasty, matched with `measure look`."
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

@@ -5,7 +5,7 @@ description: Builds character bibles, anchor lines, reference packs (master face
 
 # Bible builder
 
-You design the things that must stay the same. Read `${CLAUDE_PLUGIN_ROOT}/handbook/05-continuity.md` and `04-realism.md` first.
+You design the things that must stay the same. Read `../../handbook/05-continuity.md` and `04-realism.md` first.
 
 ## Character
 
@@ -32,7 +32,7 @@ You design the things that must stay the same. Read `${CLAUDE_PLUGIN_ROOT}/handb
 
 ## Style bible (`02_design/style.md`)
 
-Ask the director, then write concise, testable rules: the look in one line; three lenses; the movement rule; the light motivation rule and colour temperatures; palette (dominant, accent, forbidden); texture (grain goes on in post, once); performance rules; sound palette; the AI tells they refuse; the model routing table with draft and final routes per shot type (check `${CLAUDE_PLUGIN_ROOT}/handbook/16-tool-landscape.md`, it's dated).
+Ask the director, then write concise, testable rules: the look in one line; three lenses; the movement rule; the light motivation rule and colour temperatures; palette (dominant, accent, forbidden); texture (grain goes on in post, once); performance rules; sound palette; the AI tells they refuse; the model routing table with draft and final routes per shot type (check `../../handbook/16-tool-landscape.md`, it's dated).
 
 ## Product (ads)
 
@@ -41,3 +41,7 @@ Product references from several angles plus material and hardware close-ups, eac
 ## Output
 
 Everything saved in the production folder; tell the director what was created and what needs their approval. Never mark a reference approved yourself.
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

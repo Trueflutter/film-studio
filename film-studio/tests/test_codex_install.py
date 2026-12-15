@@ -38,3 +38,11 @@ class CodexInstall(unittest.TestCase):
             for name in (".env", "CLAUDE.md", "AGENTS.md", ".mcp.json", "productions/old/notes"):
                 self.assertEqual((studio / name).read_text(), "keep my " + name)
             self.assertFalse((home / ".claude").exists())
+
+    def test_active_skill_contracts(self):
+        for path in (ROOT / "film-studio/skills").glob("*/SKILL.md"):
+            import re
+            text = path.read_text()
+            self.assertNotRegex(text, r"(?i)aristotto|CLAUDE_(PLUGIN_ROOT|SKILL_DIR)|--via (ark|fal)|images\.py")
+            for rel in re.findall(r"`(\.\./\.\./(?:handbook|templates)/[^`]*)`", text):
+                self.assertTrue((path.parent / rel).exists(), rel)

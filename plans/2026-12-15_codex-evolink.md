@@ -47,3 +47,9 @@ An installer rewriting learner work and duplicate paid jobs have the greatest im
 
 ## Risk tier
 STANDARD. No .claude/high-risk-paths file at 1d4cb28, no matching glob.
+
+## Deviations
+
+- Steps 2 and 3 share one commit because payload validation must precede uploads and reservations. A nonblocking production lock serializes the entire batch including polling. This trades concurrency within a production for straightforward recovery.
+- The Claude manifest version follows the portable version. Updated two brief templates, the continuity template and motion-design/reference/plan-and-spec.md to avoid host-specific directions and old quotes. The installer reports differing learner files and their local comparison paths instead of printing private diffs.
+- The CLI stores only upload links outside the project. New finished takes retain stable job IDs and local media. A later reference uploads the file on demand. Old take links remain readable.

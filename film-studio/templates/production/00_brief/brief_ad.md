@@ -1,7 +1,7 @@
 # Ad brief: {{title}}
 
 > One page, single-minded. An ad that says two things says nothing.
-> Write it yourself first; then ask Claude to stress-test it (story-engine skill, ad mode).
+> Write it yourself first; then ask The studio to stress-test it (story-engine skill, ad mode).
 
 **Format:** {{format}} · {{aspect}} · target {{duration}}s · {{date}}
 

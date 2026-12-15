@@ -33,3 +33,11 @@ The full list of moves, with the wording that works and what to avoid, is in `re
 ## Stills that move
 
 Pictures in an edit get 2D camera moves in code (push, pan, parallax), not generation. The numbers live in the `motion-design` skill (`drift`, `push`). Direction follows the story: into the building, push in; along the waterfront, pan with it.
+
+## Repeatable blocking
+
+When a match cut repeatedly misses, try a low-detail 3D camera pass with anonymous stand-ins. Give the clip the job of framing and timing only. Test the same beat locked off. Keep the clearer version. For a portrait match cut, use a fixed seat edge or door pillar as an alignment mark.
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.

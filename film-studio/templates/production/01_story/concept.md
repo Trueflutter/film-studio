@@ -1,7 +1,7 @@
 # Concept: {{title}}
 
 > Ideas are cheap; this page makes them expensive before a single credit is spent.
-> Method: handbook/01-story-engine.md. Claude interrogates, you decide. Keep every version.
+> Method: handbook/01-story-engine.md. The studio interrogates, you decide. Keep every version.
 
 ## 1. Seed
 _The raw idea, however rough._
@@ -53,3 +53,5 @@ Use the ad column if this is a commercial.
 - [ ] Go to treatment
 - [ ] Rework (what):
 - [ ] Kill it (and why: this is a skill, not a failure)
+
+What choice changes the ending? Does the story work without the offer?

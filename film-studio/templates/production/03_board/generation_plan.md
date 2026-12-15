@@ -30,3 +30,5 @@
 - A shot that hasn't converged after its draft budget gets **redesigned** (simpler action, different angle, split into two, insert instead), not re-rolled.
 - No premium render without a `select` draft or still in `takes.csv`.
 - Hero shots (≤ 20% of the film) may take 3× the average budget. Everything else is edited to hide.
+
+Record the EvoLink route, source seconds, estimated spend including rejected takes, pending jobs, approved cap and stop condition.

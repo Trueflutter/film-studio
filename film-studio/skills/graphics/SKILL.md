@@ -1,16 +1,16 @@
 ---
 name: graphics
-description: Builds the text and graphics layer in code - end cards, title and time cards, supers, lower thirds, product and phone-screen UI, kinetic type, logo stings - with HyperFrames. Claude renders stills, critiques them and fixes them before anyone watches, lays out each aspect ratio separately, and hands over a transparent overlay that `film overlay` or the editor puts on the picture. Use for any end card, title, on-screen text, UI insert or motion graphic in a film or ad.
+description: Builds the text and graphics layer in code - end cards, title and time cards, supers, lower thirds, product and phone-screen UI, kinetic type, logo stings - with HyperFrames. The agent renders stills, critiques them and fixes them before anyone watches, lays out each aspect ratio separately, and hands over a transparent overlay that `film overlay` or the editor puts on the picture. Use for any end card, title, on-screen text, UI insert or motion graphic in a film or ad.
 ---
 
 # Graphics
 
-Models scramble letters, so text and UI are never generated (handbook 09). They're built in code: exact words, exact fonts, the real product, and a program Claude can render, look at and fix. Read `${CLAUDE_PLUGIN_ROOT}/handbook/09-editing-and-finishing.md` ("Text and graphics in code") first.
+Models scramble letters, so text and UI are never generated (handbook 09). They're built in code: exact words, exact fonts, the real product, and a program the agent can render, look at and fix. Read `../../handbook/09-editing-and-finishing.md` ("Text and graphics in code") first.
 
 ## Setup (once per machine)
 
 - Node 22 or later (`film doctor` shows it).
-- The HyperFrames plugin (Apache 2.0: free for any company, commercial use included): `claude plugin marketplace add heygen-com/hyperframes`, then `claude plugin install hyperframes@hyperframes`. Its `/hyperframes` skills own the framework (timing attributes, animation, rendering). This skill owns what the film needs from it.
+- HyperFrames CLI with Node 22+. Check `npx hyperframes --help` for the installed version. Use its framework skills when available. Keep v2 optional for reviewing revisions after export.
 - Optional: `npx hyperframes telemetry disable` turns off its anonymous usage telemetry. Never run `hyperframes publish` on client work: it uploads the project.
 
 ## Brief first, no code before it
@@ -51,3 +51,7 @@ Write `06_edit/graphics/<name>/brief.md` in five lines and get the director's OK
 - In the cut, keep the card's place with a `slate` of its length at the end of `cut.txt`; the master stays text-free (handbook 14).
 - After `film deliver`, put each shape's graphics on its own file: `film overlay 07_delivery/masters/<slug>_9x16_v001.mp4 06_edit/graphics/endcard_9x16/renders/endcard.mov@38.5` (add more `render@seconds` for supers). Captions go on after that, on the `_gfx` file.
 - Or composite them on the track above the picture in Resolve or Premiere for your main shape.
+
+## Studio context
+
+Resolve handbook and asset paths from this skill directory. Run `./film` from the studio root when `film` is absent from PATH. New image and video jobs use EvoLink only.
