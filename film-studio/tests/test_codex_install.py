@@ -1,0 +1,40 @@
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class CodexInstall(unittest.TestCase):
+    def test_package(self):
+        manifest = json.loads((ROOT / ".agents/plugins/marketplace.json").read_text())
+        plugin = ROOT / manifest["plugins"][0]["source"]["path"]
+        self.assertEqual(json.loads((plugin / "plugin.json").read_text())["name"], "film-studio")
+        self.assertEqual(len(list(plugin.glob("skills/*/SKILL.md"))), 23)
+        self.assertFalse((plugin / ".mcp.json").exists())
+
+    def test_upgrade(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            studio = home / "My studio"
+            env = dict(os.environ, HOME=folder, CODEX_HOME=str(home / ".codex"))
+            args = ["bash", "setup/install.sh", "--host", "codex", "--studio", str(studio), "--files-only"]
+            def run(*extra):
+                subprocess.run(args + list(extra), env=env, cwd=ROOT, capture_output=True, check=True)
+            self.assertTrue((ROOT / "starter/AGENTS.md").exists())
+            run("--dry-run")
+            self.assertFalse(studio.exists())
+            run()
+            self.assertTrue((studio / "AGENTS.md").exists())
+            for name in (".env", "CLAUDE.md", "AGENTS.md", ".mcp.json", "productions/old/notes"):
+                p = studio / name
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("keep my " + name)
+            for _ in range(2):
+                run()
+            for name in (".env", "CLAUDE.md", "AGENTS.md", ".mcp.json", "productions/old/notes"):
+                self.assertEqual((studio / name).read_text(), "keep my " + name)
+            self.assertFalse((home / ".claude").exists())

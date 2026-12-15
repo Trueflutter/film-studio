@@ -1,13 +1,3 @@
-# My AI film studio
+# My studio
 
-1. Install the plugin once (in Claude Code):
-   ```
-   /plugin marketplace add <your course's studio repo>
-   /plugin install film-studio@saqr-film
-   ```
-2. Copy this folder somewhere you keep projects, rename it, and open Claude Code in it.
-3. `cp .env.example .env` and add your keys.
-4. When Claude Code asks, approve the Higgsfield and ElevenLabs connectors (`.mcp.json`) and sign in with your accounts.
-5. In Claude Code type `!film doctor`, then `!film new "My First Film"` (or ask Claude to do it).
-
-Everything else: ask Claude. It has the `studio` skill and the handbook.
+Start Codex here. Run `./film doctor` then `./film list`. New image and video jobs use EvoLink. Set keys locally in .env. Never share this folder wholesale. Export only the approved deliverables.

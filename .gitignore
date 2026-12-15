@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.uploads.json
+.pending_jobs.json
+.film-lock
