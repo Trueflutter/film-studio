@@ -64,7 +64,10 @@ def _http(method: str, url: str, headers: dict, body: dict | None = None, timeou
     except urllib.error.URLError as e:
         raise ConnectionError(str(e))
     try:
-        return json.loads(raw)
+        result = json.loads(raw)
+        if not isinstance(result, dict):
+            die("Malformed provider response")
+        return result
     except ValueError:  # a gateway page instead of JSON: treat it like a dropped connection
         raise ConnectionError(f"non-JSON reply from {url.split('?')[0]}")
 
@@ -106,6 +109,14 @@ def _upload(prod: Production, p: Path) -> str:
     return link
 
 
+def _input_path(prod, path):
+    source = Path(os.path.abspath(path))
+    target = path.resolve()
+    if source.is_relative_to(prod.root.absolute()) and not target.is_relative_to(prod.root.resolve()):
+        die("Input link outside production")
+    return target
+
+
 def _reference(prod, src, kind):
     """Return a URL or a validated local Path. Never upload during preflight."""
     if src.startswith(("https://", "http://")):
@@ -121,6 +132,7 @@ def _reference(prod, src, kind):
         p = (prod.root / row["file"]).resolve()
         if not p.is_relative_to(prod.root.resolve()):
             die("Take file outside production")
+    p = _input_path(prod, p)
     types = {"image": (".png", ".jpg", ".jpeg", ".webp"), "audio": (".wav", ".mp3", ".m4a", ".aac"),
              "video": (".mp4", ".mov", ".webm")}
     if not p.is_file() or p.suffix.lower() not in types[kind] or not os.access(p, os.R_OK):
@@ -129,7 +141,7 @@ def _reference(prod, src, kind):
         link, made = row.get("source_url", ""), to_float(row.get("source_at"))
         if link.startswith("https://") and 0 <= time.time() - made < HOSTED_TTL_S:
             return link
-    return p.resolve()
+    return p
 
 
 def _materialize(prod, body, preview):
@@ -182,6 +194,8 @@ def _poll(fetch, done, failed, label: str, max_wait: int = 900, every: int = 5) 
         except ConnectionError as e:  # the job keeps running server-side; keep asking
             print(f"  poll hiccup ({e}); retrying")
             d = {}
+        if not isinstance(d, dict):
+            die("Malformed task response")
         st = str(d.get("status", "")).lower()
         if st and st != last:
             print(f"  {label}: {st}")
@@ -302,7 +316,7 @@ def build_payload(via: str, model: str, prompt: str, images: list[str], image_ro
         if audio_refs or video_refs or image_role or duration is not None or audio is not None or seed or res:
             die("Unexpected video options for a still")
         return f"{base}/images/generations", {**body, "n": 1, **params}
-    if kind != "video" or model.startswith(("gpt-image-", "nano-banana")):
+    if kind != "video" or model.startswith(("gpt-image-", "nano-banana", "gemini-nano-banana", "gemini-3-pro-image")):
         die("Wrong generation endpoint")
     if seed and not seed.isdecimal():
         die("Use a numeric seed")
@@ -373,8 +387,8 @@ def generate(prod: Production, shot: str, via: str, model: str, prompt_file: str
             die(f"no default still-image model for {via}: pass --model")
     prompt = ""
     if prompt_file:
-        pf = Path(prompt_file)
-        if not pf.is_file():
+        pf = _input_path(prod, Path(prompt_file).expanduser())
+        if not pf.is_file() or pf.suffix.lower() not in (".md", ".txt", ".json") or pf.name.startswith(".env"):
             die(f"prompt file not found: {prompt_file}")
         prompt = pf.read_text(encoding="utf-8").strip()
     upscale = model == OMNI + "video-upscale"

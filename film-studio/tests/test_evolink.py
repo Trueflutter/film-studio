@@ -2,6 +2,10 @@ from pathlib import Path
 from unittest.mock import patch
 import tempfile
 import io
+import json
+import urllib.request
+import urllib.response
+from email.message import Message
 import sys
 import unittest
 import os
@@ -39,7 +43,9 @@ class EvoLink(unittest.TestCase):
             img.write_bytes(b"fixture")
             folder = self.prod.root / "folder.png"
             folder.mkdir()
-            for args in [dict(kind="image", duration=None, res="", cost="0.1"),
+            for args in [dict(model="gemini-nano-banana-3", images=[str(img)], cost=".1"),
+                         dict(model="gemini-3-pro-image", images=[str(img)], cost=".1"),
+                         dict(kind="image", duration=None, res="", cost="0.1"),
                          dict(model="happywan-1.0-image-to-video", images=[str(img), str(folder)]),
                          dict(model=gen.OMNI+"text-to-video", images=[str(img)]),
                          dict(model=gen.OMNI+"text-to-video", duration=1),
@@ -141,18 +147,18 @@ class EvoLink(unittest.TestCase):
     @patch.dict(os.environ, EVOLINK_API_KEY="offline")
     def test_failure_does_not_block_collection(self):
         records = [dict(job=job, shot="S01", via="evolink", model="test", stage="draft", res="",
-                        mode="", prompt="", refs="", notes="", cost=.1) for job in ("bad","empty","good")]
+                        mode="", prompt="", refs="", notes="", cost=.1) for job in ("bad","empty","invalid","good")]
         gen._save_pending(self.prod, records)
         replies = [{"status":"failed"}, {"status":"completed", "results":[],
                     "input":{"image_urls":["https://example.org/source.png"]}},
-                   {"status":"completed", "results":["https://example.org/out.png"]}]
+                   None, {"status":"completed", "results":["https://example.org/out.png"]}]
         with patch.object(gen, "_http", side_effect=replies), patch.object(
                 gen, "_download", side_effect=lambda u,p:p.write_bytes(b"media")) as download:
-            with self.assertRaisesRegex(core.FilmError,"2 job"):
+            with self.assertRaisesRegex(core.FilmError,"3 job"):
                 gen.jobs(self.prod, resume=True)
             self.assertEqual(download.call_count, 1)
             self.assertEqual(download.call_args.args[0], "https://example.org/out.png")
-        self.assertEqual([r["job"] for r in gen._pending(self.prod)], ["bad", "empty"])
+        self.assertEqual([r["job"] for r in gen._pending(self.prod)], ["bad", "empty", "invalid"])
         self.assertEqual([r["job"] for r in self.prod.takes()], ["good"])
 
     def test_cli_redaction(self):
@@ -171,3 +177,55 @@ class EvoLink(unittest.TestCase):
         from filmkit.log import add_take
         add_take(self.prod, "S01", str(self.prompt), refs="https://example.org/clip?secret=signed")
         self.assertNotIn("signed", self.prod.takes_path.read_text())
+
+    def test_input_links(self):
+        with tempfile.TemporaryDirectory() as outside, patch.object(gen, "_http") as http, patch.object(
+                gen, "_upload") as upload:
+            secret = Path(outside) / "other.txt"
+            secret.write_text("private")
+            img, prompt = self.prod.root / "img.png", self.prod.root / "readme.md"
+            img.symlink_to(secret)
+            prompt.symlink_to(secret)
+            for opts in (dict(prompt_file=str(prompt)), dict(images=[str(img)], model="happywan-1.0-image-to-video")):
+                with self.assertRaisesRegex(core.FilmError, "outside production"):
+                    self.run_gen(**opts, dry_run=True)
+            disguise = self.prod.root / "disguised.png"
+            disguise.symlink_to(self.prompt)
+            with self.assertRaisesRegex(core.FilmError, "readable image"):
+                self.run_gen(images=[str(disguise)], model="happywan-1.0-image-to-video", dry_run=True)
+            http.assert_not_called()
+            upload.assert_not_called()
+
+    def test_transport_redirect(self):
+        origin = "https://api.evolink.ai/v1/videos/generations"
+        headers = Message()
+        headers["Location"] = "https://elsewhere.invalid/"
+        redirect = urllib.response.addinfourl(io.BytesIO(), headers, origin, 302)
+        redirect.msg = "Found"
+        with patch.object(urllib.request.HTTPSHandler, "https_open", return_value=redirect) as transport:
+            with self.assertRaisesRegex(core.FilmError, "Unexpected redirect"):
+                gen._http("POST", origin, {"Authorization":"Bearer offline"}, {})
+            self.assertEqual(transport.call_count, 1)
+
+    @patch.dict(os.environ, EVOLINK_API_KEY="offline")
+    def test_paid_path_with_local_frame_offline(self):
+        image = self.prod.root / "frame.png"
+        image.write_bytes(b"fixture")
+        upload_url = "https://example.org/private-upload"
+        result = {"id":"local123","results":["https://example.org/result.png?private-result"]}
+        with tempfile.TemporaryDirectory() as home, patch.object(Path, "home", return_value=Path(home)), patch.object(
+                gen, "_http", side_effect=[{"data":{"file_url":upload_url}}, result]) as http, patch.object(
+                gen, "_download", side_effect=lambda u,p:p.write_bytes(b"fixture")):
+            self.run_gen(images=[str(image)], model="happywan-1.0-image-to-video", audio=True, cost=".57")
+            upload, create = http.call_args_list
+            self.assertEqual(upload.args[:2], ("POST", "https://files-api.evolink.ai/api/v1/files/upload/base64"))
+            self.assertEqual(upload.args[3]["base64_data"], "data:image/png;base64,Zml4dHVyZQ==")
+            self.assertEqual(create.args[:2], ("POST","https://api.evolink.ai/v1/videos/generations"))
+            self.assertEqual(create.args[3]["image_start"], upload_url)
+            cache, = Path(home).rglob("uploads.json")
+            self.assertEqual(next(iter(json.loads(cache.read_text()).values()))["url"], upload_url)
+            if os.name == "posix":
+                self.assertEqual(cache.stat().st_mode & 0o077, 0)
+            self.assertFalse(list(self.prod.root.rglob("*uploads.json")))
+            self.assertNotIn("private-", self.prod.takes_path.read_text())
+            self.assertFalse(gen._pending(self.prod))

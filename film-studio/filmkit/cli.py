@@ -319,10 +319,8 @@ def cmd_overlay(a):
 
 def cmd_doctor(a):
     ok = True
-    for path in PRODUCTIONS.glob("*/04_shots/*"):
-        if path.name in (".uploads.json", ".pending_jobs.json") or (
-                path.name == "takes.csv" and path.is_file() and not path.is_symlink()
-                and "://" in path.read_text(errors="replace")):
+    for name in ("takes.csv", ".uploads.json", ".pending_jobs.json"):
+        for path in PRODUCTIONS.rglob(name):
             print(f"  Private ledger, exclude from sharing: {path.relative_to(PRODUCTIONS)}")
     print(f"filmkit {__version__} · python {sys.version.split()[0]}")
     if sys.version_info < (3, 9):

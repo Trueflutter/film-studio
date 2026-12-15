@@ -56,7 +56,7 @@ Extend continues a clip: the same person, clothes and light, with no reference p
 - `film gen S01 --via evolink --model gemini-omni-1.2-flash-video-extend --video-ref <take id> --cost <approved USD> --duration 5 --res 720p --prompt-file <next beat>`. The output is the whole clip plus the new seconds.
 - **Start every extend prompt with where the clip ends, and continue that exact direction:** which way the head is turned, which way the body faces and moves, where in the frame. "She has just turned her head to her right, toward the window on the right of frame. She keeps turning right and walks toward the window." In our first extend the clip ended on a turn to the right and the continuation began with a turn to the left: the director caught it at once.
 - Keep extend prompts short: "Continue the scene in a single continuous shot. ... Keep everything else the same."
-- Omni reads only the **last 10 seconds**. If a person or object appeared earlier, name them again in the prompt or pass their face frames as reference images.
+- Omni reads only the **last 10 seconds**. If a person or object appeared earlier, name them again in the prompt. When face references are essential, start a reference-to-video shot.
 - Extend only adds to the end. A new place, a new day or a cutaway is a new generation: reference-to-video with the face pack from the screen test.
 - Chain extends up to the 30 s input limit, then start a new shot.
 
