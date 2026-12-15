@@ -39,7 +39,7 @@ When the director redirects, change one thing and say which. Real brands: spec w
 
 ## EvoLink generation
 
-Use only EvoLink for new images and video. Confirm production budget, shot purpose, model, duration and batch size. Open prompt-director, run dry, inspect the inputs and show estimated spend. Keep recorded media private. Resume interrupted jobs with film jobs --resume. Compare in one film board. Do not automatically repeat a paid submission.
+Use only EvoLink for new images and video. For a HappyWan performance test, follow prompt-director and the screen test in bible-builder. Keep the model and settings the same across both comparison takes. Confirm production budget, shot purpose, model, duration and batch size. Open prompt-director, run dry, inspect the inputs and show estimated spend. Keep recorded media private. Resume interrupted jobs with film jobs --resume. Compare in one film board. Do not automatically repeat a paid submission.
 
 ## The pipeline and its gates
 
