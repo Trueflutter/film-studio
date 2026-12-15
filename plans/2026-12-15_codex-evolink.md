@@ -53,3 +53,10 @@ STANDARD. No .claude/high-risk-paths file at 1d4cb28, no matching glob.
 - Steps 2 and 3 share one commit because payload validation must precede uploads and reservations. A nonblocking production lock serializes the entire batch including polling. This trades concurrency within a production for straightforward recovery.
 - The Claude manifest version follows the portable version. Updated two brief templates, the continuity template and motion-design/reference/plan-and-spec.md to avoid host-specific directions and old quotes. The installer reports differing learner files and their local comparison paths instead of printing private diffs.
 - The CLI stores only upload links outside the project. New finished takes retain stable job IDs and local media. A later reference uploads the file on demand. Old take links remain readable.
+
+## Verification
+
+- Codex CLI installed the local marketplace into temporary CODEX_HOME on macOS. All 23 skills appeared in its 1.7.0 cache. Doctor found Node 22, Python 3.15 and FFmpeg with libass. No credentials were used in the installer tests.
+- bash -n setup/install.sh, compileall, git diff --check and unittest discovery passed. Baseline had 26 tests. The first integrated run passed 34. New coverage includes repeat setup, role validation, interruption and duplicate finish, lock contention, no-network failures and a scan of active skill references.
+- A 9:16 production dry run included the correct HappyWan text request. The synthetic source was logged, a frame extracted, a deliberate jump cut flagged in film review, and a 30-frame 1080 × 1920 master verified at 30 fps.
+- Windows Git Bash, actual Claude installation, and live paid calls using the new CLI remain unverified. Trial casting used a separate production runner. The local budget is a reservation against estimated spend, not a provider billing limit.
