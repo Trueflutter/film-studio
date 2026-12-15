@@ -124,6 +124,17 @@ copy_new() {
 for file in .film-studio .gitignore .env.example README.md AGENTS.md CLAUDE.md; do
   copy_new "$HERE/starter/$file" "$STUDIO/$file"
 done
+# Protect older productions without changing owner-managed files.
+if ! cmp -s "$HERE/starter/.gitignore" "$STUDIO/.gitignore"; then
+  copy_new "$HERE/starter/.gitignore" "$STUDIO/productions/.gitignore"
+  echo "Review both ignore files before sharing. Keep .env variants and all ledgers private."
+fi
+find "$STUDIO/productions" -type f \( -name takes.csv -o -name .pending_jobs.json -o -name .uploads.json \) -print0 |
+while IFS= read -r -d '' ledger; do
+  if [[ "$ledger" != */takes.csv ]] || grep -Eiq 'https?://|data:' "$ledger"; then
+    printf 'Private ledger, exclude from sharing and check if already tracked: %q\n' "$ledger" >&2
+  fi
+done
 umask 077
 if [ ! -e "$STUDIO/.env" ] && [ ! -L "$STUDIO/.env" ]; then
   cp -n "$HERE/starter/.env.example" "$STUDIO/.env"

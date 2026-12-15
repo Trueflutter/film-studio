@@ -18,3 +18,5 @@ __pycache__/
 .uploads.json
 .pending_jobs.json
 .film-lock
+takes.csv
+takes.tmp

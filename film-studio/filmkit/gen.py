@@ -5,6 +5,7 @@ import hashlib
 import re
 import uuid
 import math
+from decimal import Decimal, ROUND_CEILING
 from urllib.parse import urlsplit
 import base64
 import json
@@ -16,7 +17,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from .core import KIT_ROOT, PROJECT_ROOT, Production, production_lock, die, to_float
+from .core import KIT_ROOT, PROJECT_ROOT, FilmError, Production, production_lock, die, to_float
 from .log import add_take
 
 PROVIDERS = {
@@ -34,7 +35,8 @@ def load_env() -> None:
             line = line.strip()
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
-                os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+                if k.strip() in ("EVOLINK_API_KEY", "EVOLINK_BASE_URL", "ELEVENLABS_API_KEY"):
+                    os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
 def _key(via: str) -> str:
@@ -104,49 +106,53 @@ def _upload(prod: Production, p: Path) -> str:
     return link
 
 
-def _hosted_ref(prod: Production, src: str, upload: bool = True) -> str:
-    """For providers that only take URLs: a take id (S01_t003) or a logged take's file becomes the
-    provider link it came from while that link lives; any other local file is uploaded."""
-    if src.startswith(("http://", "https://")):
-        return src
-    if src.startswith("data:"):
-        die("Use a local reference file instead of inline data")
+def _reference(prod, src, kind):
+    """Return a URL or a validated local Path. Never upload during preflight."""
+    if src.startswith(("https://", "http://")):
+        try:
+            if urlsplit(src).hostname and not any(c.isspace() for c in src):
+                return src
+        except ValueError:
+            pass
+        die("Invalid reference URL")
     p = Path(src).expanduser()
-    row = None
-    for t in prod.takes():
-        if t["take"].upper() == p.name.upper() or (p.exists() and t.get("file") and
-                                                 (prod.root / t["file"]).resolve() == p.resolve()):
-            row = t
-            break
+    row = next((t for t in prod.takes() if t["take"].upper() == src.upper()), None)
+    if row:
+        p = (prod.root / row["file"]).resolve()
+        if not p.is_relative_to(prod.root.resolve()):
+            die("Take file outside production")
+    types = {"image": (".png", ".jpg", ".jpeg", ".webp"), "audio": (".wav", ".mp3", ".m4a", ".aac"),
+             "video": (".mp4", ".mov", ".webm")}
+    if not p.is_file() or p.suffix.lower() not in types[kind] or not os.access(p, os.R_OK):
+        die(f"Expected a readable {kind} file")
     if row:
         link, made = row.get("source_url", ""), to_float(row.get("source_at"))
-        if link and time.time() - made < HOSTED_TTL_S:
+        if link.startswith("https://") and 0 <= time.time() - made < HOSTED_TTL_S:
             return link
-        p = prod.root / row["file"]
-    if not p.exists():
-        die(f"file not found: {src}")
-    return _upload(prod, p) if upload else f"<uploaded at run time: {p.name}>"
+    return p.resolve()
 
 
-def _find_media_url(obj) -> str | None:
-    """Walk any provider response and return the most likely output media URL."""
-    found: list[str] = []
+def _materialize(prod, body, preview):
+    def convert(ref):
+        if isinstance(ref, Path):
+            return f"<uploaded at run time: {ref.name}>" if preview else _upload(prod, ref)
+        return "[private reference]" if preview else ref
 
-    def walk(o, key=""):
-        if isinstance(o, dict):
-            for k, v in o.items():
-                walk(v, k)
-        elif isinstance(o, list):
-            for v in o:
-                walk(v, key)
-        elif isinstance(o, str) and o.startswith("http"):
-            score = 2 if o.split("?")[0].lower().endswith(MEDIA_EXT) else 0
-            score += 1 if key in ("video_url", "url", "video", "image", "results", "audio_url") else 0
-            if key not in ("status_url", "response_url", "cancel_url", "last_frame_url"):
-                found.append((score, o))
-    walk(obj)
-    found.sort(key=lambda x: -x[0])
-    return found[0][1] if found else None
+    for key in ("image_start", "image_end", "image_urls", "video_urls", "audio_urls"):
+        if key in body:
+            value = body[key]
+            body[key] = [convert(v) for v in value] if isinstance(value, list) else convert(value)
+
+
+def _result_url(result):
+    results = result.get("results")
+    if isinstance(results, list) and results:
+        url = results[0]
+        if isinstance(url, dict):
+            url = url.get("url")
+        if isinstance(url, str) and url.startswith("https://") and urlsplit(url).hostname:
+            return url
+    die("Missing HTTPS media URL. Keep this job for recovery.")
 
 
 def _download(url: str, dest: Path, tries: int = 3) -> None:
@@ -189,23 +195,66 @@ def _poll(fetch, done, failed, label: str, max_wait: int = 900, every: int = 5) 
         time.sleep(every)
 
 
+ROUTES = ("text-to-video", "image-to-video", "reference-to-video")
+OMNI = "gemini-omni-1.2-flash-"
+OMNI_OPERATIONS = ("video-extend", "video-edit", "video-upscale")
+RATE_ALIASES = {
+    ("ark", "dreamina-seedance-2-5-260628"): "seedance-2-5",
+    **{("evolink", family + "-" + route): family
+       for family in ("seedance-2.5", "kling-v4") for route in ROUTES},
+    **{("evolink", OMNI + route): "gemini-omni-1.2" for route in ROUTES + OMNI_OPERATIONS},
+}
+
+
 def rate_for(via: str, model: str, res: str) -> float | None:
     rates_file = Path(__file__).with_name("rates.json")
     if not rates_file.exists():
         return None
     rates = json.loads(rates_file.read_text()).get("per_second", {})
-    for key in (f"{via}:{model}:{res}", f"{via}:{model}"):
-        if key in rates:
-            return rates[key]
-    if model.startswith("happywan-"):
-        return None
-    # A key's model part contained in the real id (e.g. "seedance-2-5" in "dreamina-seedance-2-5-260628").
-    for key, value in rates.items():
-        parts = key.split(":")
-        if len(parts) >= 2 and parts[0] == via and parts[1] and parts[1] in model \
-                and (len(parts) < 3 or parts[2] == res):
-            return value
-    return None
+    model = RATE_ALIASES.get((via, model), model)
+    return rates.get(f"{via}:{model}:{res}", rates.get(f"{via}:{model}"))
+
+
+def _validate_video(model, images, videos, sounds, duration, res, audio, seed):
+    omni = model.startswith("gemini-omni-")
+    kling = model.startswith("kling-v4")
+    seedance = model.startswith("seedance-")
+    if not (omni or kling or seedance):
+        return
+    route = next((r for r in ROUTES + OMNI_OPERATIONS if model.endswith("-" + r)), "")
+    family = model.removesuffix("-" + route)
+    if family not in ("gemini-omni-1.2-flash", "kling-v4", "seedance-2.5", "seedance-2.0",
+                      "seedance-2.0-fast") or route not in (ROUTES + OMNI_OPERATIONS if omni else ROUTES):
+        die("Unsupported model route")
+    allowed = ("720p", "1080p") if kling else ("480p", "720p", "1080p")
+    if omni:
+        allowed = ("1080p", "4k") if route == "video-upscale" else ("360p", "720p", "1080p", "4k")
+    elif family.startswith("seedance-2.0"):
+        allowed = ("480p", "720p")
+    if res and res not in allowed:
+        die("Unsupported resolution")
+    if (omni and (sounds or audio is False)) or (kling and (sounds or audio)) or (seedance and seed):
+        die("Unsupported audio or seed option")
+    if route == "text-to-video" and (images or videos or sounds):
+        die("Text route takes no references")
+    if route == "image-to-video" and (not 1 <= len(images) <= 2 or videos or sounds):
+        die("Use one or two images for the image route")
+    if route == "reference-to-video" and (not (images or videos) or
+            (omni and (len(images) > 10 or len(videos) > 3))):
+        die("Invalid visual references")
+    if route in OMNI_OPERATIONS and (len(videos) != 1 or images):
+        die("Supply exactly one input video")
+    if route in ("video-edit", "video-upscale"):
+        if duration is not None:
+            die("This route keeps the input duration")
+        return
+    lo, hi = (4, 30) if seedance else (3, 30)
+    if family.startswith("seedance-2.0"):
+        hi = 15
+    if omni:
+        hi = 10 if route == "video-extend" or (route == "image-to-video" and len(images) == 2) else 15
+    if (omni and duration is None) or (duration is not None and not lo <= duration <= hi):
+        die(f"Duration must be {lo} to {hi} seconds")
 
 
 def default_image_model(via: str) -> str:
@@ -239,6 +288,8 @@ def build_payload(via: str, model: str, prompt: str, images: list[str], image_ro
     if params.keys() - allowed or any(not isinstance(v, str) for v in params.values()):
         die("Unsupported parameter or attempt to override a priced field")
     body = {"model": model, "prompt": prompt}
+    if model == OMNI + "video-upscale":
+        body.pop("prompt")
     if images:
         body["image_urls"] = images
     if audio_refs:
@@ -246,9 +297,16 @@ def build_payload(via: str, model: str, prompt: str, images: list[str], image_ro
     if video_refs:
         body["video_urls"] = video_refs
     if kind == "image":
-        if audio_refs or video_refs or image_role or duration is not None or audio is not None:
+        if model.startswith(("happywan-", "gemini-omni-", "kling-v4", "seedance-")):
+            die("Video model on image endpoint")
+        if audio_refs or video_refs or image_role or duration is not None or audio is not None or seed or res:
             die("Unexpected video options for a still")
         return f"{base}/images/generations", {**body, "n": 1, **params}
+    if kind != "video" or model.startswith(("gpt-image-", "nano-banana")):
+        die("Wrong generation endpoint")
+    if seed and not seed.isdecimal():
+        die("Use a numeric seed")
+    _validate_video(model, images, video_refs or [], audio_refs or [], duration, res, audio, seed)
     if duration is not None and duration <= 0:
         die("Duration must be positive")
     if image_role and model != "happywan-1.0-image-to-video":
@@ -272,7 +330,7 @@ def build_payload(via: str, model: str, prompt: str, images: list[str], image_ro
                 die("Use 1 or more visual references, at most 50 images, 10 audio and 10 video files")
         elif model != "happywan-1.0-text-to-video" or images or audio_refs or video_refs:
             die("Unsupported HappyWan route or reference combination")
-    if "gemini-omni" in model:
+    if model.startswith(OMNI):
         # Gemini Omni: `resolution` (not `quality`), sound always on (no audio field), and
         # edit / extend / upscale follow the input video's shape and length.
         follows_input = any(m in model for m in ("video-edit", "video-extend", "video-upscale"))
@@ -316,41 +374,32 @@ def generate(prod: Production, shot: str, via: str, model: str, prompt_file: str
     prompt = ""
     if prompt_file:
         pf = Path(prompt_file)
-        if not pf.exists():
+        if not pf.is_file():
             die(f"prompt file not found: {prompt_file}")
         prompt = pf.read_text(encoding="utf-8").strip()
-    if not prompt or not re.fullmatch(r"[A-Za-z0-9_-]+", shot) or count < 1 or from_draft:
+    upscale = model == OMNI + "video-upscale"
+    if (not prompt and not upscale) or not re.fullmatch(r"[A-Za-z0-9_-]+", shot) or count < 1 or from_draft:
         die("Supply a shot ID, a prompt and a positive count. Linked promotion is unsupported.")
     refs = images + (audio_refs or []) + (video_refs or [])
-    for src in refs:
-        if src.startswith(("http://", "https://")) and not urlsplit(src).hostname:
-            die("Invalid reference URL")
-    def request(upload):
-        def resolve(items):
-            return [_hosted_ref(prod, item, upload) for item in items or []]
-        return build_payload(via, model, prompt, resolve(images), image_role, duration, res,
-                             aspect or prod.cfg["aspect"], audio, seed, draft, None, extra, kind,
-                             resolve(audio_refs), audio_role, resolve(video_refs))
+    def resolve(items, role):
+        return [_reference(prod, item, role) for item in items or []]
 
-    url, body = request(False)
+    url, body = build_payload(via, model, prompt, resolve(images, "image"), image_role, duration, res,
+                              aspect or prod.cfg["aspect"], audio, seed, draft, None, extra, kind,
+                              resolve(audio_refs, "audio"), audio_role, resolve(video_refs, "video"))
     rate = rate_for(via, model, res) if kind == "video" and res and not video_refs else None
-    estimate = math.ceil((rate or 0) * (duration or 0) * 100) / 100
+    estimate = float((Decimal(str(rate or 0)) * (duration or 0)).quantize(Decimal(".01"), rounding=ROUND_CEILING))
     amount = to_float(cost) if cost else estimate
-    if cost and (not math.isfinite(amount) or amount <= 0 or amount < estimate):
+    if cost and (not math.isfinite(amount) or amount <= 0 or amount < estimate or amount > 1e20):
         die("Invalid per-take reservation or below estimated cost")
     if amount:
-        amount = math.ceil(round(amount * 100, 8)) / 100
+        amount = float(Decimal(str(amount)).quantize(Decimal(".01"), rounding=ROUND_CEILING))
         print(f"Reserve USD {count * amount:.2f} for {count} take(s), estimated.")
     else:
         print("Cost unknown. Specify a director-approved --cost in USD per take.")
     if dry_run:
-        shown = dict(body)
-        for k in ("image_start", "image_end", "image_urls", "video_urls", "audio_urls"):
-            if k in shown:
-                def safe(v):
-                    return "[private reference]" if "?" in v or "#" in v or "@" in v else v
-                shown[k] = [safe(v) for v in shown[k]] if isinstance(shown[k], list) else safe(shown[k])
-        print(f"POST {url}\n{json.dumps(shown, indent=2, ensure_ascii=False)}")
+        _materialize(prod, body, preview=True)
+        print(f"POST {url}\n{json.dumps(body, indent=2, ensure_ascii=False)}")
         return []
     if not amount:
         die("Missing cost reservation")
@@ -361,10 +410,10 @@ def generate(prod: Production, shot: str, via: str, model: str, prompt_file: str
         if not math.isfinite(budget) or budget <= 0 or round(committed(prod) + count * amount, 8) > budget:
             die("Batch exceeds the available production budget including pending jobs")
         # Preflight already validated every reference, role and priced field.
-        url, body = request(True)
+        _materialize(prod, body, preview=False)
         for _ in range(count):
             rec = dict(job="unconfirmed-"+uuid.uuid4().hex, shot=shot, via=via, model=model,
-                       stage=stage or "draft", res=res, mode=mode, prompt=prod.rel(Path(prompt_file)),
+                       stage=stage or "draft", res=res, mode=mode, prompt=prod.rel(Path(prompt_file)) if prompt_file else "",
                        refs=" ".join("[remote]" if "://" in x else x for x in refs),
                        seed=seed, cost=amount, duration=duration, notes="estimated USD")
             pending = _pending(prod)
@@ -427,9 +476,7 @@ def _wait(rec, headers):
 def _finish(prod, rec, result):
     row = next((r for r in prod.takes() if r.get("job") == rec["job"]), None)
     if not row:
-        media = _find_media_url(result.get("results") or result)
-        if not media or not media.startswith("https://"):
-            die("Missing HTTPS media URL. Keep this job for recovery.")
+        media = _result_url(result)
         ext = Path(urlsplit(media).path).suffix.lower()
         with tempfile.TemporaryDirectory() as tmp:
             local = Path(tmp) / ("out" + (ext if ext in MEDIA_EXT else ".mp4"))
@@ -438,7 +485,7 @@ def _finish(prod, rec, result):
             spent = rec.get("cost") or to_float(rec.get("rate")) * to_float(duration)
             row = add_take(prod, rec["shot"], str(local), stage=rec["stage"], tool=rec["via"],
                            model=rec["model"], mode=rec["mode"], res=rec["res"], cost=spent,
-                           prompt=rec["prompt"], refs=rec["refs"], seed=str(result.get("seed", rec["seed"])),
+                           prompt=rec["prompt"], refs=rec["refs"], seed=str(result.get("seed", rec.get("seed", ""))),
                            move=True, notes=rec["notes"], job=rec["job"])
     _save_pending(prod, [j for j in _pending(prod) if j["job"] != rec["job"]])
     print(f"Logged {row['take']} in {row['file']}")
@@ -451,6 +498,7 @@ def jobs(prod: Production, resume: bool = False) -> None:
         pending = _pending(prod)
         if not pending:
             print("no pending jobs")
+        unresolved = 0
         for rec in pending:
             print(f"{rec['job']}  {rec['shot']}  {rec['via']} {rec['model']}")
             if not resume:
@@ -458,5 +506,12 @@ def jobs(prod: Production, resume: bool = False) -> None:
             if rec["via"] != "evolink" or rec["job"].startswith("unconfirmed-"):
                 print("Requires manual reconciliation. No resubmission.")
                 continue
-            done = any(r.get("job") == rec["job"] for r in prod.takes())
-            _finish(prod, rec, {} if done else _wait(rec, {"Authorization": f"Bearer {_key('evolink')}"}))
+            try:
+                done = any(r.get("job") == rec["job"] for r in prod.takes())
+                result = {} if done else _wait(rec, {"Authorization": f"Bearer {_key('evolink')}"})
+                _finish(prod, rec, result)
+            except (FilmError, OSError, ValueError, KeyError) as exc:
+                unresolved += 1
+                print("Kept pending for reconciliation.", exc if isinstance(exc, FilmError) else type(exc).__name__)
+        if unresolved:
+            die(f"{unresolved} job(s) still pending. Reconcile before retrying.")

@@ -23,7 +23,7 @@ class CodexInstall(unittest.TestCase):
             env = dict(os.environ, HOME=folder, CODEX_HOME=str(home / ".codex"))
             args = ["bash", "setup/install.sh", "--host", "codex", "--studio", str(studio), "--files-only"]
             def run(*extra):
-                subprocess.run(args + list(extra), env=env, cwd=ROOT, capture_output=True, check=True)
+                return subprocess.run(args + list(extra), env=env, cwd=ROOT, capture_output=True, check=True)
             self.assertTrue((ROOT / "starter/AGENTS.md").exists())
             run("--dry-run")
             self.assertFalse(studio.exists())
@@ -33,8 +33,18 @@ class CodexInstall(unittest.TestCase):
                 p = studio / name
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text("keep my " + name)
+            rules = studio / ".gitignore"
+            rules.write_text(".env\n")
+            ledger = studio / "productions/old/takes.csv"
+            original = "source_url\nhttps://example.invalid/private-path?secret=token"
+            ledger.write_text(original)
             for _ in range(2):
-                run()
+                result = run()
+                self.assertIn(b"takes.csv", result.stderr)
+                self.assertNotIn(b"private-path", result.stderr + result.stdout)
+                self.assertEqual(ledger.read_text(), original)
+                self.assertEqual(rules.read_text(), ".env\n")
+                self.assertIn("takes.csv", (studio / "productions/.gitignore").read_text())
             for name in (".env", "CLAUDE.md", "AGENTS.md", ".mcp.json", "productions/old/notes"):
                 self.assertEqual((studio / name).read_text(), "keep my " + name)
             self.assertFalse((home / ".claude").exists())

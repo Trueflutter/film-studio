@@ -66,13 +66,13 @@ def cmd_character(a):
 
 def cmd_take(a):
     from .core import production_lock
-    with production_lock(find_production(a.prod)):
-        _take_locked(a)
-
-
-def _take_locked(a):
-    from . import log
     prod = find_production(a.prod)
+    with production_lock(prod):
+        _take_locked(a, prod)
+
+
+def _take_locked(a, prod):
+    from . import log
     if a.take_cmd == "add":
         cost = a.cost
         if a.credits:  # credit platforms: convert with the per-credit rate in rates.json
@@ -92,9 +92,9 @@ def _take_locked(a):
                 _download(src, local)
                 src, move = str(local), True
             else:
-                src = str(R(src))
+                src = str(resolve_path(src, prod))
             row = log.add_take(prod, a.shot, src, stage=a.stage, tool=a.tool, model=a.model, mode=a.mode,
-                               res=a.res, duration=a.duration or "", cost=cost, prompt=str(R(a.prompt)) if a.prompt else "",
+                               res=a.res, duration=a.duration or "", cost=cost, prompt=str(resolve_path(a.prompt, prod)) if a.prompt else "",
                                refs=a.refs, seed=a.seed, notes=notes.strip(), move=move)
         print(f"logged {row['take']} → {row['file']}" + (f"  (${to_float(cost):.2f})" if cost else ""))
     elif a.take_cmd == "rate":
@@ -112,11 +112,11 @@ def cmd_gen(a):
     from .gen import generate
     prod = find_production(a.prod)
     audio = True if a.audio else (False if a.no_audio else None)
-    local = lambda xs: [x if x.startswith(("http://", "https://", "data:")) else str(R(x)) for x in xs or []]
-    generate(prod, a.shot.upper(), a.via, a.model, str(R(a.prompt_file)) if a.prompt_file else None,
+    local = lambda xs: [x if x.startswith(("http://", "https://", "data:")) else str(resolve_path(x, prod)) for x in xs or []]
+    generate(prod, a.shot.upper(), a.via, a.model, str(resolve_path(a.prompt_file, prod)) if a.prompt_file else None,
              local(a.image), a.image_role, a.duration, a.res, a.aspect, audio, a.seed, a.count, a.stage,
              a.draft, a.from_draft, a.cost, a.param, a.mode, "image" if a.image_gen else "video", a.dry_run,
-             local(a.audio_ref), a.audio_role, a.video_ref or [])
+             local(a.audio_ref), a.audio_role, local(a.video_ref))
 
 
 def cmd_jobs(a):
@@ -319,6 +319,11 @@ def cmd_overlay(a):
 
 def cmd_doctor(a):
     ok = True
+    for path in PRODUCTIONS.glob("*/04_shots/*"):
+        if path.name in (".uploads.json", ".pending_jobs.json") or (
+                path.name == "takes.csv" and path.is_file() and not path.is_symlink()
+                and "://" in path.read_text(errors="replace")):
+            print(f"  Private ledger, exclude from sharing: {path.relative_to(PRODUCTIONS)}")
     print(f"filmkit {__version__} · python {sys.version.split()[0]}")
     if sys.version_info < (3, 9):
         print("  ✗ python 3.9+ required"); ok = False

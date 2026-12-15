@@ -264,7 +264,12 @@ class TestLogic(StudioCase):
         prompt.write_text("She sets the cup down.")
         out = self.ok("gen", "S01", "--via", "evolink", "--model", "seedance-2.0-fast-image-to-video",
                       "--prompt-file", str(prompt), "--image", "S01_t001", "--dry-run")
-        self.assertIn("https://cdn.example/still.png", out)
+        # Historical links remain reusable. Even path-only access tokens must stay private.
+        from filmkit import core, gen
+        prod = core.Production(takes.parents[1])
+        self.assertEqual(gen._reference(prod, "S01_t001", "image"), "https://cdn.example/still.png")
+        self.assertIn("[private reference]", out)
+        self.assertNotIn("cdn.example", out)
 
     def test_evolink_gemini_omni_uses_resolution_and_no_sound_field(self):
         from filmkit.gen import rate_for

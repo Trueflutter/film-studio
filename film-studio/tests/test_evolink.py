@@ -1,7 +1,7 @@
 from pathlib import Path
 from unittest.mock import patch
 import tempfile
-import json
+import io
 import sys
 import unittest
 import os
@@ -26,9 +26,26 @@ class EvoLink(unittest.TestCase):
     def run_gen(self, **kw):
         return gen.generate(**(self.opts | kw))
 
-    def test_preflight(self):
+    @patch.dict(os.environ, EVOLINK_API_KEY="offline")
+    @patch.object(gen, "load_env", return_value=None)
+    def test_preflight(self, _env):
         with patch.object(gen, "_http") as http, patch.object(gen, "_upload") as upload:
-            for args in [dict(via="ark"), dict(via="fal"), dict(res="4k"), dict(duration=46),
+            with self.assertRaisesRegex(core.FilmError, "Batch exceeds"):
+                self.run_gen(count=2)
+            with self.assertRaisesRegex(core.FilmError, "Missing cost"):
+                self.run_gen(model="unknown-seedance-2.5-premium", duration=3)
+            self.assertIsNone(gen.rate_for("evolink", "unknown-seedance-2.5-premium", "720p"))
+            img = self.prod.root / "img.png"
+            img.write_bytes(b"fixture")
+            folder = self.prod.root / "folder.png"
+            folder.mkdir()
+            for args in [dict(kind="image", duration=None, res="", cost="0.1"),
+                         dict(model="happywan-1.0-image-to-video", images=[str(img), str(folder)]),
+                         dict(model=gen.OMNI+"text-to-video", images=[str(img)]),
+                         dict(model=gen.OMNI+"text-to-video", duration=1),
+                         dict(model=gen.OMNI+"video-extend", cost=".5"),
+                         dict(model="kling-v4-image-to-video", cost=".99"),
+                         dict(via="ark"), dict(via="fal"), dict(res="4k"), dict(duration=46),
                          dict(count=2), dict(count=-1), dict(shot="../x"), dict(params=["duration=3"]),
                          dict(params=["n=10"]), dict(params=["model=other"]), dict(model="unknown"),
                          dict(images=[str(self.prompt)]), dict(cost="-2"), dict(draft=True)]:
@@ -43,13 +60,37 @@ class EvoLink(unittest.TestCase):
 
     def test_reference_roles(self):
         img, sound = "https://example.org/one.png", "https://example.org/voice.mp3"
-        def payload(route, **opts):
-            return gen.build_payload("evolink", "happywan-1.0-"+route, "test", [img], "", 6,
-                                     "720p", "9:16", True, "", False, None, {}, **opts)[1]
-        self.assertEqual(payload("image-to-video")["image_start"], img)
-        self.assertEqual(payload("reference-video", audio_refs=[sound])["audio_urls"], [sound])
+        video = "https://example.org/one.mp4"
+        end = "https://example.org/two.png"
+        for route, images, role, voices, clips, fields in [
+            ("text-to-video", [], "", [], [], {}),
+            ("image-to-video", [img], "", [], [], {"image_start":img}),
+            ("image-to-video", [img,end], "", [], [], {"image_start":img,"image_end":end}),
+            ("image-to-video", [end], "last_frame", [], [], {"image_end":end}),
+            ("reference-video", [img], "", [sound], [video],
+             {"audio_urls":[sound], "video_urls":[video], "image_urls":[img]})
+        ]:
+            model = "happywan-1.0-" + route
+            payload = gen.build_payload("evolink", model, "test", images, role, 6, "720p", "9:16",
+                                        True, "", False, None, {}, audio_refs=voices, video_refs=clips)
+            aspect = "adaptive" if route == "image-to-video" else "9:16"
+            self.assertEqual(payload, ("https://api.evolink.ai/v1/videos/generations",
+                {"model":model, "prompt":"test", "duration":6, "quality":"720p",
+                 "aspect_ratio":aspect, "generate_audio":True, **fields}))
         with self.assertRaises(core.FilmError):
-            payload("image-to-video", audio_refs=[sound])
+            gen.build_payload("evolink", "happywan-1.0-image-to-video", "test", [img], "", 6,
+                              "720p", "9:16", True, "", False, None, {}, audio_refs=[sound])
+
+    def test_take_cannot_escape_production(self):
+        with tempfile.TemporaryDirectory() as outside:
+            other = Path(outside) / "outside.png"
+            other.write_bytes(b"private")
+            self.prod.save_takes([dict(take="S01_t001", file=str(other))])
+            with patch.object(gen, "_upload") as upload, patch.object(gen, "_http") as http:
+                with self.assertRaisesRegex(core.FilmError, "outside production"):
+                    self.run_gen(model="happywan-1.0-image-to-video", images=["S01_t001"])
+                upload.assert_not_called()
+                http.assert_not_called()
 
     @patch.dict(os.environ, EVOLINK_API_KEY="test-only")
     def test_recovery(self):
@@ -63,12 +104,18 @@ class EvoLink(unittest.TestCase):
         rec = gen._pending(self.prod)[0]
         rec["poll"] = "https://example.invalid"
         result = {"status":"completed", "results":["https://example.org/out.png?secret=signature"]}
-        with patch.object(gen, "_http", return_value=result) as http:
-            gen._wait(rec, {})
-            self.assertEqual(http.call_args.args[1],"https://api.evolink.ai/v1/tasks/test123")
-        with patch.object(gen, "_download", side_effect=lambda u,p:p.write_bytes(b"fake")):
-            gen._finish(self.prod, rec, result)
-            gen._finish(self.prod, rec, result)
+        gen._save_pending(self.prod, [rec])
+        with patch.object(gen, "_http", return_value=result) as poll, patch.object(
+                gen, "_download", side_effect=lambda u,p:p.write_bytes(b"fake")) as download:
+            with patch.object(gen, "_save_pending", side_effect=OSError), self.assertRaises(core.FilmError):
+                gen.jobs(self.prod, resume=True)
+            self.assertEqual(gen.committed(self.prod), .57)
+            self.assertEqual(len(gen._pending(self.prod)), 1)
+            gen.jobs(self.prod, resume=True)
+            self.assertEqual(poll.call_count, 1)
+            self.assertEqual(poll.call_args.args[:2], ("GET", "https://api.evolink.ai/v1/tasks/test123"))
+            self.assertEqual(download.call_count, 1)
+        self.assertEqual(gen.committed(self.prod), .57)
         self.assertEqual(len(self.prod.takes()), 1)
         self.assertNotIn("signature", self.prod.takes_path.read_text())
         self.assertFalse(gen._pending(self.prod))
@@ -90,6 +137,35 @@ class EvoLink(unittest.TestCase):
                 gen._wait({"via":vendor, "job":task}, {})
         with self.assertRaises(core.FilmError):
             gen.NoRedirect().redirect_request(None)
+
+    @patch.dict(os.environ, EVOLINK_API_KEY="offline")
+    def test_failure_does_not_block_collection(self):
+        records = [dict(job=job, shot="S01", via="evolink", model="test", stage="draft", res="",
+                        mode="", prompt="", refs="", notes="", cost=.1) for job in ("bad","empty","good")]
+        gen._save_pending(self.prod, records)
+        replies = [{"status":"failed"}, {"status":"completed", "results":[],
+                    "input":{"image_urls":["https://example.org/source.png"]}},
+                   {"status":"completed", "results":["https://example.org/out.png"]}]
+        with patch.object(gen, "_http", side_effect=replies), patch.object(
+                gen, "_download", side_effect=lambda u,p:p.write_bytes(b"media")) as download:
+            with self.assertRaisesRegex(core.FilmError,"2 job"):
+                gen.jobs(self.prod, resume=True)
+            self.assertEqual(download.call_count, 1)
+            self.assertEqual(download.call_args.args[0], "https://example.org/out.png")
+        self.assertEqual([r["job"] for r in gen._pending(self.prod)], ["bad", "empty"])
+        self.assertEqual([r["job"] for r in self.prod.takes()], ["good"])
+
+    def test_cli_redaction(self):
+        from filmkit import cli
+        with patch.object(cli, "find_production", return_value=self.prod) as find, patch.object(
+                gen, "_download", side_effect=lambda u,p:p.write_bytes(b"media")):
+            self.assertEqual(cli.main(["take","add","S01","https://example.org/private/face.png?key=signed"]), 0)
+            find.assert_called_once()
+        self.assertNotRegex(self.prod.takes_path.read_text(), "example.org|private|signed")
+        with patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            self.run_gen(dry_run=True, model="happywan-1.0-image-to-video",
+                         images=["https://example.org/opaque-token"])
+            self.assertNotIn("opaque-token", stdout.getvalue())
 
     def test_manual_reference_redaction(self):
         from filmkit.log import add_take
