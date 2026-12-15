@@ -208,6 +208,23 @@ class EvoLink(unittest.TestCase):
             self.assertEqual(transport.call_count, 1)
 
     @patch.dict(os.environ, EVOLINK_API_KEY="offline")
+    def test_board_revision_cannot_reuse_previous_upload_name(self):
+        frame = self.prod.root / "panel-8.jpg"
+        with tempfile.TemporaryDirectory() as home, patch.object(Path, "home", return_value=Path(home)), patch.object(
+                gen, "_http", side_effect=[{"data": {"file_url": "https://example.org/old"}},
+                                           {"data": {"file_url": "https://example.org/new"}}]) as http:
+            frame.write_bytes(b"old board")
+            old = gen._upload(self.prod, frame)
+            frame.write_bytes(b"new board")
+            new = gen._upload(self.prod, frame)
+            self.assertNotEqual(old, new)
+            self.assertEqual(gen._upload(self.prod, frame), new)
+            first, second = (call.args[3]["file_name"] for call in http.call_args_list)
+            self.assertNotEqual(first, second)
+            self.assertTrue(second.endswith(".jpg"))
+            self.assertNotIn("panel-8", second)
+
+    @patch.dict(os.environ, EVOLINK_API_KEY="offline")
     def test_paid_path_with_local_frame_offline(self):
         image = self.prod.root / "frame.png"
         image.write_bytes(b"fixture")

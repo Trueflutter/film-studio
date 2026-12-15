@@ -91,15 +91,20 @@ def _upload(prod: Production, p: Path) -> str:
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     cache_f = folder / "uploads.json"
     cache = json.loads(cache_f.read_text()) if cache_f.exists() else {}
-    digest = hashlib.sha1(p.read_bytes()).hexdigest()
+    # Different boards reuse panel filenames. A provider may serve the old file
+    # for a repeated name. Key both the cache and remote name by the same bytes.
+    # SHA-256 also invalidates older cached links created with plain filenames.
+    content = p.read_bytes()
+    digest = hashlib.sha256(content).hexdigest()
+    remote_name = f"ref-{digest[:32]}{p.suffix.lower()}"
     hit = cache.get(digest)
     if hit and hit["until"] - time.time() > 3600:
         return hit["url"]
     mime = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
-    data = f"data:{mime};base64,{base64.b64encode(p.read_bytes()).decode()}"
+    data = f"data:{mime};base64,{base64.b64encode(content).decode()}"
     print(f"  uploading {p.name} to EvoLink (kept 72 hours)")
     r = _http("POST", UPLOAD_URL, {"Authorization": f"Bearer {_key('evolink')}"},
-              {"base64_data": data, "file_name": p.name}, timeout=300)
+              {"base64_data": data, "file_name": remote_name}, timeout=300)
     d = r.get("data") or {}
     link = d.get("file_url")
     if not link:
